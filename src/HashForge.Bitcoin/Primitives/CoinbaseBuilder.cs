@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace HashForge.Bitcoin.Primitives;
 
 /// <summary>Builds coinbase transactions split around the extranonce, as Stratum requires.</summary>
@@ -18,8 +20,9 @@ public static class CoinbaseBuilder
 
         var heightScript = ScriptEncoding.EncodeHeight(spec.Height);
         var tagScript = spec.Tag.Length == 0 ? [] : ScriptEncoding.PushData(spec.Tag);
+        var variantScript = VariantScript(spec.Variant);
         // One extra byte for the opcode that pushes the extranonce.
-        var scriptSigLength = heightScript.Length + 1 + spec.ExtranonceSize + tagScript.Length;
+        var scriptSigLength = heightScript.Length + 1 + spec.ExtranonceSize + tagScript.Length + variantScript.Length;
         if (scriptSigLength > MaxScriptSigLength)
         {
             throw new ArgumentException(
@@ -36,11 +39,23 @@ public static class CoinbaseBuilder
             .WriteByte((byte)spec.ExtranonceSize)
             .ToArray();
 
-        var suffix = new BitcoinWriter().WriteBytes(tagScript).WriteUInt32(FinalSequence);
+        var suffix = new BitcoinWriter().WriteBytes(tagScript).WriteBytes(variantScript).WriteUInt32(FinalSequence);
         WriteOutputs(suffix, spec);
         suffix.WriteUInt32(LockTime);
 
         return new CoinbaseTransaction(prefix, suffix.ToArray(), spec.ExtranonceSize, spec.WitnessCommitmentScript is not null);
+    }
+
+    private static byte[] VariantScript(uint variant)
+    {
+        if (variant == 0)
+        {
+            return [];
+        }
+
+        Span<byte> number = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32LittleEndian(number, variant);
+        return ScriptEncoding.PushData(number);
     }
 
     private static void WriteOutputs(BitcoinWriter writer, CoinbaseSpec spec)

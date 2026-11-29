@@ -132,4 +132,42 @@ public sealed class CoinbaseAndBlockTests
 
         Assert.Equal("aa03bbccddee", Convert.ToHexStringLower(block));
     }
+
+    [Fact]
+    public void GIVEN_Build_WHEN_VariantIsGiven_THEN_ItIsPushedAfterTheTagAndCountedInTheScriptLength()
+    {
+        var coinbase = CoinbaseBuilder.Build(Spec() with { Variant = 0x0a0b0c0d });
+
+        // Five more bytes of script than without: the push opcode and the number, least significant byte first.
+        Assert.EndsWith("15" + "0300350c" + "08", Convert.ToHexStringLower(coinbase.Prefix), StringComparison.Ordinal);
+        Assert.StartsWith("024846" + "040d0c0b0a" + "ffffffff", Convert.ToHexStringLower(coinbase.Suffix), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GIVEN_Build_WHEN_VariantIsZero_THEN_NothingIsAdded()
+    {
+        var coinbase = CoinbaseBuilder.Build(Spec() with { Variant = 0 });
+
+        Assert.Equal(ExpectedPrefixHex, Convert.ToHexStringLower(coinbase.Prefix));
+        Assert.Equal(ExpectedSuffixHex, Convert.ToHexStringLower(coinbase.Suffix));
+    }
+
+    [Fact]
+    public void GIVEN_Build_WHEN_OnlyTheVariantDiffers_THEN_TheSameExtranonceGivesADifferentTransaction()
+    {
+        var first = CoinbaseBuilder.Build(Spec() with { Variant = 1 });
+        var second = CoinbaseBuilder.Build(Spec() with { Variant = 2 });
+
+        Assert.NotEqual(first.ComputeTransactionId(Extranonce), second.ComputeTransactionId(Extranonce));
+    }
+
+    [Fact]
+    public void GIVEN_Build_WHEN_VariantTakesTheScriptOverTheConsensusLimit_THEN_Throws()
+    {
+        // Height 4, extranonce push 1 + 20, tag push 1 + 74: exactly 100 bytes, so the variant cannot fit.
+        var full = Spec(tagLength: 74) with { ExtranonceSize = 20 };
+
+        Assert.NotNull(CoinbaseBuilder.Build(full));
+        Assert.Throws<ArgumentException>(() => CoinbaseBuilder.Build(full with { Variant = 1 }));
+    }
 }

@@ -74,7 +74,12 @@ public sealed class JobManager(IJobFactory factory, IPayoutPlanSource planSource
 
     private async Task<MiningJob> CreateAsync(PoolDefinition pool, TemplateState state, string minerAddress)
     {
-        var identity = new JobIdentity(Interlocked.Increment(ref _lastJobId).ToString("x", CultureInfo.InvariantCulture), state.Sequence);
+        var number = Interlocked.Increment(ref _lastJobId);
+        var identity = new JobIdentity(number.ToString("x", CultureInfo.InvariantCulture), state.Sequence)
+        {
+            // Every job is marked with its own number, so no two on a block have the same coinbase.
+            CoinbaseVariant = unchecked((uint)number),
+        };
         var job = await factory.CreateAsync(identity, pool, state.Template, minerAddress, CancellationToken.None).ConfigureAwait(false);
         _jobsById[identity.Id] = job;
         if (!IsOnCurrentTip(job))

@@ -41,7 +41,8 @@ public sealed class JobFactory(
             Encoding.UTF8.GetBytes(settings.CoinbaseTag),
             Extranonce1Size + settings.Extranonce2Size,
             outputs,
-            template.DefaultWitnessCommitment is null ? null : Convert.FromHexString(template.DefaultWitnessCommitment)));
+            template.DefaultWitnessCommitment is null ? null : Convert.FromHexString(template.DefaultWitnessCommitment),
+            identity.CoinbaseVariant));
 
         // The fee address counts as a miner only when it also mined; otherwise its output is purely the pool fee.
         var minersPaid = payouts.Count(p => p.Address != pool.FeeAddress || plan.Weights.GetValueOrDefault(pool.FeeAddress) > 0);

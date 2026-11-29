@@ -376,4 +376,36 @@ public sealed class JobTests
         Assert.Equal([new PayoutEntry(TestData.MinerAddress, 312_500_000)], job.Payouts);
         Assert.Equal(1, job.MinersPaid);
         await _resolver.DidNotReceive().ResolveAsync(string.Empty, Arg.Any<CancellationToken>());
-    }}
+    }
+
+    [Fact]
+    public async Task GIVEN_CreateAsync_WHEN_TwoJobsDifferOnlyInTheirNumber_THEN_TheSameWorkGivesDifferentHashes()
+    {
+        var template = TestData.Template();
+        var first = await Factory().CreateAsync(new JobIdentity("1", 1) { CoinbaseVariant = 1 }, _shared, template, TestData.MinerAddress, CancellationToken.None);
+        var second = await Factory().CreateAsync(new JobIdentity("2", 1) { CoinbaseVariant = 2 }, _shared, template, TestData.MinerAddress, CancellationToken.None);
+        byte[] extranonce = [.. TestData.Extranonce1, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        Assert.Equal(first.Payouts, second.Payouts);
+        Assert.NotEqual(first.Coinbase.ComputeTransactionId(extranonce), second.Coinbase.ComputeTransactionId(extranonce));
+    }
+
+    [Fact]
+    public async Task GIVEN_GetCurrentJobAsync_WHEN_TemplatesAreIdentical_THEN_EveryJobIsStillMarkedWithItsOwnNumber()
+    {
+        var manager = new JobManager(_factoryStub, _weights);
+        var identities = new List<JobIdentity>();
+        _factoryStub.WhenForAnyArgs(f => f.CreateAsync(default!, default!, default!, default!, default))
+            .Do(call => identities.Add(call.Arg<JobIdentity>()));
+
+        // Between blocks the node can hand out the very same template again.
+        for (var i = 0; i < 3; i++)
+        {
+            manager.Publish(TestData.Template());
+            await manager.GetCurrentJobAsync(_shared, "a", CancellationToken.None);
+        }
+
+        Assert.Equal(3, identities.Select(identity => identity.CoinbaseVariant).Distinct().Count());
+        Assert.All(identities, identity => Assert.Equal(identity.Id, identity.CoinbaseVariant.ToString("x")));
+    }
+}
