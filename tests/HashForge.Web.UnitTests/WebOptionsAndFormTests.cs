@@ -2,7 +2,10 @@ using System.Net;
 using HashForge.Domain;
 using HashForge.Web.Admin;
 using HashForge.Web.Api;
+using HashForge.Web.Services;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Server;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -117,5 +120,44 @@ public sealed class WebOptionsAndFormTests
         var form = new PoolForm { Scheme = scheme, FinderBonusBitcoin = (decimal)bonusBitcoin };
 
         Assert.Equal(expectedSatoshis, form.ToDefinition().FinderBonusSatoshis);
+    }
+
+    [Fact]
+    public void GIVEN_Circuits_WHEN_NothingConfigured_THEN_ADisconnectedPageIsKeptForHalfAnHour()
+    {
+        using var provider = Provider();
+
+        Assert.Equal(TimeSpan.FromMinutes(30), provider.GetRequiredService<IOptions<CircuitOptions>>().Value.DisconnectedCircuitRetentionPeriod);
+    }
+
+    [Fact]
+    public void GIVEN_Circuits_WHEN_DisconnectedSessionMinutesConfigured_THEN_ADisconnectedPageIsKeptThatLong()
+    {
+        using var provider = Provider(("Web:DisconnectedSessionMinutes", "5"));
+
+        Assert.Equal(TimeSpan.FromMinutes(5), provider.GetRequiredService<IOptions<CircuitOptions>>().Value.DisconnectedCircuitRetentionPeriod);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1441")]
+    public void GIVEN_WebOptions_WHEN_DisconnectedSessionMinutesIsOutOfRange_THEN_OptionsAreRefused(string minutes)
+    {
+        using var provider = Provider(("Web:DisconnectedSessionMinutes", minutes));
+
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<WebOptions>>().Value);
+    }
+
+    [Fact]
+    public void GIVEN_CircuitConnection_WHEN_ResolvedWithinOneVisitorsScope_THEN_PagesAndTheFrameworkShareTheSameOne()
+    {
+        using var provider = Provider();
+        using var scope = provider.CreateScope();
+        using var another = provider.CreateScope();
+
+        var forPages = scope.ServiceProvider.GetRequiredService<ICircuitConnection>();
+
+        Assert.Same(forPages, scope.ServiceProvider.GetServices<CircuitHandler>().OfType<CircuitConnection>().Single());
+        Assert.NotSame(forPages, another.ServiceProvider.GetRequiredService<ICircuitConnection>());
     }
 }

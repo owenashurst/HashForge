@@ -357,7 +357,7 @@ Environment variables use `__` between levels, for example `Stratum__InitialDiff
 | `Mining` | `Pools` (name, scheme `Solo`/`Prop`/`Pplns`/`FinderBonus`, port, fee, fee address, finder bonus, limits), `CoinbaseTag`, `MaxCoinbaseOutputsCeiling`, `TemplateRefreshSeconds`, `NetworkStatsRefreshSeconds`, `StateSnapshotSeconds`, `HistorySampleMinutes`, `MinerHistoryHours` |
 | `Stratum` | `InitialDifficulty`, `MinDifficulty`, `MaxDifficulty`, `TargetSharesPerMinute`, `RetargetSeconds`, `IdleTimeoutSeconds`, `SendTimeoutSeconds`, `MaxConnections`, `MaxConnectionsPerAddress`, `VersionRollingMask` |
 | `Notifications` | `DiscordWebhookUrl`, `NotifyBlockFound`, `NotifyBestShare`, `BestShareCooldownSeconds` |
-| `Web` | `RefreshSeconds`, `StratumHost`, `RecentBlockCount`, `ChartHours`, `TrustedProxies`, `PathBaseHeader`, `ApiAllowedOrigins` |
+| `Web` | `RefreshSeconds`, `DisconnectedSessionMinutes`, `StratumHost`, `RecentBlockCount`, `ChartHours`, `TrustedProxies`, `PathBaseHeader`, `ApiAllowedOrigins` |
 | `Branding` | `Name`, `Tagline`, `AccentColor`, `LogoUrl` |
 | `Admin` | `AllowedNetworks` (CIDR ranges), `Password` |
 

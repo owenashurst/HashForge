@@ -15,6 +15,13 @@ public sealed class WebOptions
     [Range(1, 3600)]
     public double RefreshSeconds { get; set; } = 5;
 
+    /// <summary>
+    /// How long a page is kept after its browser disconnects, so that returning to it rejoins at once in
+    /// place of loading the page again. Phones disconnect every time the browser goes to the background.
+    /// </summary>
+    [Range(1, 1440)]
+    public double DisconnectedSessionMinutes { get; set; } = 30;
+
     /// <summary>The host name miners should connect to, shown on the "connect" page.</summary>
     public string StratumHost { get; set; } = "your-pool-host";
 

@@ -1208,4 +1208,83 @@ public sealed class ComponentTests : WebTestContext
         Assert.Contains("Enter a hashrate above", calculator.Markup);
         Assert.DoesNotContain("Average wait", calculator.Markup);
     }
+
+    [Fact]
+    public async Task GIVEN_RefreshingComponent_WHEN_BrowserHasGoneAway_THEN_PageStopsReloadingItsData()
+    {
+        Render<Home>();
+        await Connection.OnConnectionDownAsync(null!, CancellationToken.None);
+        Overview.ClearReceivedCalls();
+
+        Time.Advance(TimeSpan.FromSeconds(60));
+
+        Overview.DidNotReceive().GetPools();
+    }
+
+    [Fact]
+    public async Task GIVEN_RefreshingComponent_WHEN_BrowserComesBack_THEN_PageReloadsAtOnceWithoutWaitingForItsTimer()
+    {
+        var home = Render<Home>();
+        await Connection.OnConnectionDownAsync(null!, CancellationToken.None);
+        Overview.GetPools().Returns([PoolSnapshot("found-while-away")]);
+
+        await Connection.OnConnectionUpAsync(null!, CancellationToken.None);
+
+        home.WaitForAssertion(() => Assert.Contains("found-while-away", home.Markup));
+    }
+
+    [Fact]
+    public async Task GIVEN_RefreshingComponent_WHEN_BrowserComesBack_THEN_TimedReloadsCarryOn()
+    {
+        var home = Render<Home>();
+        await Connection.OnConnectionDownAsync(null!, CancellationToken.None);
+        await Connection.OnConnectionUpAsync(null!, CancellationToken.None);
+        Overview.GetPools().Returns([PoolSnapshot("late-pool")]);
+
+        Time.Advance(TimeSpan.FromSeconds(WebOptions.RefreshSeconds));
+
+        home.WaitForAssertion(() => Assert.Contains("late-pool", home.Markup));
+    }
+
+    [Fact]
+    public async Task GIVEN_RefreshingComponent_WHEN_DisposedBeforeTheBrowserComesBack_THEN_ItIsNotReloaded()
+    {
+        var home = Render<Home>();
+        await Connection.OnConnectionDownAsync(null!, CancellationToken.None);
+        home.Instance.Dispose();
+        Overview.ClearReceivedCalls();
+
+        await Connection.OnConnectionUpAsync(null!, CancellationToken.None);
+
+        Overview.DidNotReceive().GetPools();
+    }
+
+    [Fact]
+    public async Task GIVEN_CircuitConnection_WHEN_BrowserConnectsForTheFirstTime_THEN_ThatIsNotCountedAsAReturn()
+    {
+        var connection = new CircuitConnection();
+        var returns = 0;
+        connection.Reconnected += () => returns++;
+
+        await connection.OnConnectionUpAsync(null!, CancellationToken.None);
+
+        Assert.True(connection.IsConnected);
+        Assert.Equal(0, returns);
+    }
+
+    [Fact]
+    public async Task GIVEN_CircuitConnection_WHEN_BrowserLeavesAndReturns_THEN_ItIsAwayInBetweenAndTheReturnIsAnnouncedOnce()
+    {
+        var connection = new CircuitConnection();
+        var returns = 0;
+        connection.Reconnected += () => returns++;
+
+        await connection.OnConnectionDownAsync(null!, CancellationToken.None);
+        var whileAway = connection.IsConnected;
+        await connection.OnConnectionUpAsync(null!, CancellationToken.None);
+
+        Assert.False(whileAway);
+        Assert.True(connection.IsConnected);
+        Assert.Equal(1, returns);
+    }
 }

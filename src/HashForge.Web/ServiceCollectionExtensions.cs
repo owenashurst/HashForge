@@ -3,6 +3,8 @@ using HashForge.Web.Admin;
 using HashForge.Web.Api;
 using HashForge.Web.Branding;
 using HashForge.Web.Services;
+using Microsoft.AspNetCore.Components.Server;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -24,6 +26,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPoolOverview, PoolOverview>();
         services.AddSingleton<IConnectedMiners, ConnectedMiners>();
         services.AddHashForgeApi();
+
+        // One per visitor's page. Registered as the handler too, so the framework tells it when the browser comes and goes.
+        services.AddScoped<CircuitConnection>();
+        services.AddScoped<ICircuitConnection>(provider => provider.GetRequiredService<CircuitConnection>());
+        services.AddScoped<CircuitHandler>(provider => provider.GetRequiredService<CircuitConnection>());
+        services.AddOptions<CircuitOptions>().Configure<IOptions<WebOptions>>((circuits, web) =>
+            circuits.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(web.Value.DisconnectedSessionMinutes));
 
         // Behind a reverse proxy every request arrives from the proxy; trusting its forwarded header for the
         // listed proxies only is what lets the admin allow-list see who is really asking.

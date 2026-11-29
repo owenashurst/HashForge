@@ -48,6 +48,7 @@ public abstract class WebTestContext : BunitContext
         Templates.Status.Returns(new TemplateStatus(null, DateTimeOffset.MinValue));
         Services.AddSingleton(Templates);
         Services.AddSingleton(MinerHistory);
+        Services.AddSingleton<ICircuitConnection>(Connection);
         Services.AddSingleton(Options.Create(new HashForge.Mining.MiningOptions()));
         Services.AddSingleton<INetworkDifficulty>(new NetworkDifficulty(Templates, NetworkStats));
     }
@@ -77,6 +78,9 @@ public abstract class WebTestContext : BunitContext
     protected ITemplateRefresher Templates { get; } = Substitute.For<ITemplateRefresher>();
 
     protected IMinerHistory MinerHistory { get; } = Substitute.For<IMinerHistory>();
+
+    /// <summary>The real one: a test plays the browser leaving and returning by calling it as the framework would.</summary>
+    protected CircuitConnection Connection { get; } = new();
 
     protected IAdminAccessPolicy AdminAccess { get; } = Substitute.For<IAdminAccessPolicy>();
 

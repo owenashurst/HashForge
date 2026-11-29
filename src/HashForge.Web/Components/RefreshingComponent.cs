@@ -1,3 +1,4 @@
+using HashForge.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Options;
 
@@ -15,6 +16,9 @@ public abstract class RefreshingComponent : ComponentBase, IDisposable
     [Inject]
     private IOptions<WebOptions> WebOptions { get; set; } = default!;
 
+    [Inject]
+    private ICircuitConnection Connection { get; set; } = default!;
+
     protected DateTimeOffset Now => TimeProvider.GetUtcNow();
 
     /// <summary>Cancelled when the visitor leaves the page, so abandoned loads stop.</summary>
@@ -23,6 +27,7 @@ public abstract class RefreshingComponent : ComponentBase, IDisposable
     public void Dispose()
     {
         _timer?.Dispose();
+        Connection.Reconnected -= RefreshNow;
         _disposing.Cancel();
         _disposing.Dispose();
         GC.SuppressFinalize(this);
@@ -39,9 +44,25 @@ public abstract class RefreshingComponent : ComponentBase, IDisposable
         if (firstRender)
         {
             var interval = TimeSpan.FromSeconds(WebOptions.Value.RefreshSeconds);
-            _timer = TimeProvider.CreateTimer(_ => _ = InvokeAsync(RefreshAsync), null, interval, interval);
+            _timer = TimeProvider.CreateTimer(_ => RefreshWhileWatched(), null, interval, interval);
+            Connection.Reconnected += RefreshNow;
         }
     }
+
+    /// <summary>
+    /// A page whose browser has gone away is kept so it can be rejoined quickly, but re-reading figures
+    /// nobody can see would be wasted work for every such page, so it waits for the browser to return.
+    /// </summary>
+    private void RefreshWhileWatched()
+    {
+        if (Connection.IsConnected)
+        {
+            RefreshNow();
+        }
+    }
+
+    /// <summary>Also run the moment a browser returns, so it is not shown figures from before it left.</summary>
+    private void RefreshNow() => _ = InvokeAsync(RefreshAsync);
 
     private async Task RefreshAsync()
     {
