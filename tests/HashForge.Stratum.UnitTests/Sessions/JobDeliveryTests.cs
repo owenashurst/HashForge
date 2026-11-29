@@ -80,7 +80,7 @@ public sealed class JobDeliveryTests
         await _delivery.SendAsync(job, CancellationToken.None);
         await _delivery.SendAsync(job, CancellationToken.None);
 
-        Assert.Equal([("1", true), ("1", false)], Sent());
+        Assert.Equal([("1", true), ("1r1", false)], Sent());
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class JobDeliveryTests
         await _delivery.SendAsync(Job("2", 2, TipA), CancellationToken.None);
 
         Assert.Equal([TemplateTime, TemplateTime + 20, TemplateTime], SentBlockTimes());
-        Assert.Equal([("1", true), ("1", false), ("2", false)], Sent());
+        Assert.Equal([("1", true), ("1r1", false), ("2", false)], Sent());
     }
 
     [Fact]
@@ -229,5 +229,52 @@ public sealed class JobDeliveryTests
         Assert.Equal([("1", true), ("2", false)], Sent());
         using var document = JsonDocument.Parse(Assert.Single(newcomer.Sent));
         Assert.True(document.RootElement.GetProperty("params")[8].GetBoolean());
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_SameJobIsSentAgain_THEN_EveryCopyGoesOutUnderItsOwnJobNumber()
+    {
+        var job = Job("5f", 1, TipA);
+
+        for (var i = 0; i < 3; i++)
+        {
+            await _delivery.SendAsync(job, CancellationToken.None);
+        }
+
+        Assert.Equal(["5f", "5fr1", "5fr2"], Sent().Select(sent => sent.JobId));
+    }
+
+    [Fact]
+    public async Task GIVEN_Resolve_WHEN_ShareIsForACopy_THEN_ItBelongsToTheJobThatWasCopied()
+    {
+        var job = Job("5f", 1, TipA);
+        await _delivery.SendAsync(job, CancellationToken.None);
+        await _delivery.SendAsync(job, CancellationToken.None);
+
+        Assert.Equal("5f", _delivery.Resolve("5fr1"));
+        Assert.Equal("5f", _delivery.Resolve("5FR1"));
+        Assert.Equal("5f", _delivery.Resolve("5f"));
+        Assert.True(_delivery.HasSent(_delivery.Resolve("5fr1")));
+    }
+
+    [Fact]
+    public async Task GIVEN_Resolve_WHEN_JobNumberWasNeverSent_THEN_ItIsLeftAsItIs()
+    {
+        await _delivery.SendAsync(Job("5f", 1, TipA), CancellationToken.None);
+
+        Assert.Equal("5fr1", _delivery.Resolve("5fr1"));
+        Assert.False(_delivery.HasSent(_delivery.Resolve("5fr1")));
+    }
+
+    [Fact]
+    public async Task GIVEN_Resolve_WHEN_ChainTipHasMovedOn_THEN_CopiesOfOldJobsAreForgotten()
+    {
+        var job = Job("5f", 1, TipA);
+        await _delivery.SendAsync(job, CancellationToken.None);
+        await _delivery.SendAsync(job, CancellationToken.None);
+
+        await _delivery.SendAsync(Job("60", 2, TipB), CancellationToken.None);
+
+        Assert.Equal("5fr1", _delivery.Resolve("5fr1"));
     }
 }

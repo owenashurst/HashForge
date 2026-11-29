@@ -306,6 +306,23 @@ public sealed class HandlerTests
     }
 
     [Fact]
+    public async Task GIVEN_Submit_WHEN_ShareIsForACopyOfAJobSentAgain_THEN_ItIsCheckedAgainstTheJobThatWasCopied()
+    {
+        var session = StratumTestKit.AuthorizedSession(_connection);
+        var job = HandlerTestData.Job(session.Pool);
+        await session.Jobs.SendAsync(job, CancellationToken.None);
+        await session.Jobs.SendAsync(job, CancellationToken.None);
+        ProcessorReturns(ShareOutcome.Accepted);
+        var request = StratumTestKit.Request(
+            "mining.submit", "bc1qmineraddress000.rig1", "a1r1", "0000000000000001", "65000000", "deadbeef");
+
+        var reply = await Submit().HandleAsync(session, request, CancellationToken.None);
+
+        Assert.Equal(true, reply.Result);
+        await _processor.Received(1).ProcessAsync(Arg.Is<ShareSubmission>(s => s.JobId == "a1" && s.JobWasSent), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task GIVEN_Submit_WHEN_JobWasNeverSentOnThisConnection_THEN_SubmissionIsMarkedAndRejectionIsLogged()
     {
         var session = StratumTestKit.AuthorizedSession(_connection);

@@ -19,16 +19,19 @@ public static class JobNotification
     public static string Notify(MiningJob job, bool cleanJobs)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return Notify(job, cleanJobs, job.Template.CurrentTime);
+        return Notify(job, cleanJobs, job.Template.CurrentTime, job.Id);
     }
 
-    /// <summary>The notification with a block time other than the template's, for a job being sent again.</summary>
-    public static string Notify(MiningJob job, bool cleanJobs, uint time)
+    /// <summary>
+    /// The notification for a job being sent again: under another job number and with a block time other
+    /// than the template's, so the miner takes it as work it has not seen.
+    /// </summary>
+    public static string Notify(MiningJob job, bool cleanJobs, uint time, string jobId)
     {
         ArgumentNullException.ThrowIfNull(job);
         return StratumMessages.Notification(
             NotifyMethod,
-            job.Id,
+            jobId,
             HashHex.ToStratumPreviousHash(job.Template.PreviousBlockHash),
             Convert.ToHexStringLower(job.Coinbase.Prefix),
             Convert.ToHexStringLower(job.Coinbase.Suffix),
@@ -50,11 +53,11 @@ public static class JobNotification
     }
 
     /// <summary>
-    /// A line for one miner only, carrying its own block time. It is not kept: a job is sent again to a
-    /// miner only when that miner's difficulty changes, which is rare next to ordinary job sends.
+    /// A line for one miner only, carrying its own job number and block time. It is not kept: a job is sent
+    /// again to a miner only when that miner's difficulty changes, which is rare next to ordinary job sends.
     /// </summary>
-    public static ReadOnlyMemory<byte> NotifyLine(MiningJob job, bool cleanJobs, uint time) =>
-        EncodedNotification.Encode(Notify(job, cleanJobs, time));
+    public static ReadOnlyMemory<byte> NotifyLine(MiningJob job, bool cleanJobs, uint time, string jobId) =>
+        EncodedNotification.Encode(Notify(job, cleanJobs, time, jobId));
 
     public static string SetDifficulty(double difficulty) => StratumMessages.Notification(SetDifficultyMethod, difficulty);
 }

@@ -33,7 +33,7 @@ public sealed partial class SubmitHandler(
             return StratumReply.Fail(StratumError.Unauthorized);
         }
 
-        var jobId = request.GetString(JobIdIndex) ?? string.Empty;
+        var jobId = session.Jobs.Resolve(request.GetString(JobIdIndex) ?? string.Empty);
         var submission = new ShareSubmission(
             session.Pool.Name,
             worker,
