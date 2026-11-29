@@ -224,7 +224,18 @@ tr.stopped td { color: var(--text-secondary); }
 #blazor-error-ui .dismiss { cursor: pointer; margin-left: 0.75rem; }
 
 @media (max-width: 40rem) {
-  .header-status { margin-left: 0; }
+  /* Two tidy rows: the name and the node's status on the first, the links spread across the second. */
+  .header-inner { gap: 0.35rem 0.75rem; padding-left: 1rem; padding-right: 1rem; }
+  .brand { flex: 1 1 0; min-width: 0; }
+  .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header-status { order: 2; }
+  .nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; gap: 0; margin: 0 -0.25rem; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { flex: 1 0 auto; padding: 0.4rem 0.5rem; text-align: center; font-size: 0.88rem; }
+  .content { padding-left: 1rem; padding-right: 1rem; }
   th, td { padding: 0.6rem 0.8rem; }
-  .tile-value { font-size: 1.2rem; }
+  /* Two tiles to a row, so a page of figures is not one long column. */
+  .tiles { gap: 0.6rem; }
+  .tile { flex: 1 1 calc(50% - 0.3rem); max-width: none; padding: 0.75rem 0.6rem; }
+  .tile-value { font-size: 1.15rem; }
 }
