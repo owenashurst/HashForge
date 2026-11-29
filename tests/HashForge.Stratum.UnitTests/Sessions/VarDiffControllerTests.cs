@@ -70,12 +70,44 @@ public sealed class VarDiffControllerTests
     }
 
     [Fact]
-    public void GIVEN_TryRetarget_WHEN_SharesArriveSlowly_THEN_DifficultyDrops()
+    public void GIVEN_TryRetarget_WHEN_SharesArriveSlowly_THEN_DifficultyDropsOnceLuckCannotExplainIt()
     {
         var controller = Controller();
-        Record(controller, 6);
 
-        Assert.Equal(500, controller.TryRetarget(Start.AddSeconds(60)));
+        // Half the target rate. Six shares where twelve were expected is within luck's reach after one
+        // minute; twenty-four where forty-eight were expected, after four, is not.
+        Record(controller, 6);
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(60)));
+        Record(controller, 18);
+
+        Assert.Equal(500, controller.TryRetarget(Start.AddSeconds(240)));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(17)]
+    public void GIVEN_TryRetarget_WHEN_CountIsOffTargetByNoMoreThanLuck_THEN_DifficultyIsLeftAlone(int shares)
+    {
+        var controller = Controller();
+        Record(controller, shares);
+
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(60)));
+        Assert.Equal(1000, controller.Difficulty);
+        Assert.Empty(controller.EarlierDifficulties(Start.AddSeconds(60)));
+    }
+
+    [Fact]
+    public void GIVEN_TryRetarget_WHEN_AnUnluckyMinuteIsFollowedByOrdinaryOnes_THEN_DifficultyIsLeftAlone()
+    {
+        var controller = Controller();
+        Record(controller, 17);
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(60)));
+        Record(controller, 11);
+
+        // 28 shares in two minutes is back within the tolerance, so the count starts again.
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(120)));
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(150)));
+        Assert.Equal(1000, controller.Difficulty);
     }
 
     [Fact]
@@ -120,10 +152,9 @@ public sealed class VarDiffControllerTests
         var controller = Controller();
         Record(controller, 13);
         controller.TryRetarget(Start.AddSeconds(60));
-        Record(controller, 6);
 
         Assert.Null(controller.TryRetarget(Start.AddSeconds(90)));
-        Assert.Equal(500, controller.TryRetarget(Start.AddSeconds(120)));
+        Assert.Equal(250, controller.TryRetarget(Start.AddSeconds(120)));
     }
 
     [Theory]

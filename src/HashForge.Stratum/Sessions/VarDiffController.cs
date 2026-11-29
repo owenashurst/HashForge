@@ -13,6 +13,13 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
     /// <summary>A flood of shares triggers an early retarget once it reaches this multiple of a normal window.</summary>
     private const double EarlyRetargetFactor = 2;
 
+    /// <summary>
+    /// Shares arrive at random, so a steady miner's count wanders around the expected one, typically by
+    /// the square root of it. A count within this many times that is taken for chance, not for a change
+    /// in the miner's speed.
+    /// </summary>
+    private const double ChanceDeviations = 3;
+
     /// <summary>How many earlier difficulties are remembered; a fast miner climbs through several within a second.</summary>
     private const int MaxEarlierDifficulties = 8;
 
@@ -80,13 +87,21 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
                 return null;
             }
 
-            var ratio = _sharesInWindow / (elapsedSeconds / SecondsPerMinute) / options.TargetSharesPerMinute;
+            var expectedSoFar = options.TargetSharesPerMinute * elapsedSeconds / SecondsPerMinute;
+            var ratio = _sharesInWindow / expectedSoFar;
             var tolerance = options.VariancePercent / PercentScale;
             var step = Math.Clamp(ratio, 1 / MaxStepFactor, MaxStepFactor);
             var target = Math.Clamp(_difficulty * step, options.MinDifficulty, options.MaxDifficulty);
             if (Math.Abs(ratio - 1) <= tolerance || target == _difficulty)
             {
                 StartWindow(now);
+                return null;
+            }
+
+            // Off target, but not by more than luck explains: keep counting rather than chase the noise.
+            // The longer the window runs the less luck can explain, so a real change is still caught.
+            if (Math.Abs(_sharesInWindow - expectedSoFar) <= ChanceDeviations * Math.Sqrt(expectedSoFar))
+            {
                 return null;
             }
 
