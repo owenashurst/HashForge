@@ -42,7 +42,7 @@ public sealed class ComponentTests : WebTestContext
     {
         var links = RenderNav(adminAllowed: false).FindAll("a").Select(a => a.TextContent);
 
-        Assert.Equal(["Pools", "Blocks", "Connect"], links);
+        Assert.Equal(["Pools", "Blocks", "Connect", "Calculator"], links);
     }
 
     [Fact]
@@ -1097,6 +1097,56 @@ public sealed class ComponentTests : WebTestContext
     }
 
     [Fact]
+    public void GIVEN_BlockChance_WHEN_HashrateAndDifficultyKnown_THEN_ShowsOddsForEachPeriodAndTheAverageWait()
+    {
+        // A hashrate that takes ten days on average for a block at this difficulty.
+        const double difficulty = 864_000;
+        var card = Render<BlockChance>(p => p.Add(c => c.Hashrate, WorkMath.HashesPerDifficulty).Add(c => c.NetworkDifficulty, difficulty));
+
+        string Tile(string label) => card.FindAll(".tile").Single(t => t.QuerySelector(".tile-label")!.TextContent == label).QuerySelector(".tile-value")!.TextContent;
+        Assert.Equal("10 days", Tile("Average wait"));
+        Assert.Equal("9.52%", Tile("Next 24 hours"));
+        Assert.Equal("95.02%", Tile("Next 30 days"));
+        Assert.Equal(">99.9%", Tile("Next year"));
+        Assert.Equal("1 in 1,440", Tile("Any given block"));
+        Assert.Contains("at 4.29 GH/s", card.Find(".card-aside").TextContent);
+    }
+
+    [Fact]
+    public void GIVEN_BlockChance_WHEN_NothingIsHashing_THEN_SaysSoInsteadOfShowingOdds()
+    {
+        var card = Render<BlockChance>(p => p.Add(c => c.Hashrate, 0).Add(c => c.NetworkDifficulty, 9.2e13));
+
+        Assert.Empty(card.FindAll(".tile"));
+        Assert.Contains("no odds to give", card.Find(".empty").TextContent);
+    }
+
+    [Fact]
+    public void GIVEN_BlockChance_WHEN_NodeHasNotReportedDifficulty_THEN_SaysItIsWaitingForTheNode()
+    {
+        var card = Render<BlockChance>(p => p.Add(c => c.Hashrate, 1e14).Add(c => c.NetworkDifficulty, 0));
+
+        Assert.Empty(card.FindAll(".tile"));
+        Assert.Contains("Waiting for the Bitcoin node", card.Find(".empty").TextContent);
+    }
+
+    [Fact]
+    public void GIVEN_PoolAndMiner_WHEN_NetworkDifficultyKnown_THEN_EachShowsTheChanceOfABlockAtItsOwnHashrate()
+    {
+        NetworkStats.Current.Returns(Network());
+        Overview.FindPool("pplns").Returns(PoolSnapshot() with { Stats = Stats(hashrate: 5e15) });
+        Statistics.GetMiner("pplns", "bc1qalicealicealice").Returns(new MinerSnapshot("bc1qalicealicealice", Stats(hashrate: 1e14), []));
+
+        var pool = Render<Pool>(p => p.Add(x => x.Name, "pplns"));
+        var miner = Render<Miner>(p => p.Add(x => x.PoolName, "pplns").Add(x => x.Address, "bc1qalicealicealice"));
+
+        Assert.Contains("Chance of a block", pool.Markup);
+        Assert.Contains("at 5 PH/s", pool.Markup);
+        Assert.Contains("Chance of a block", miner.Markup);
+        Assert.Contains("at 100 TH/s", miner.Markup);
+    }
+
+    [Fact]
     public void GIVEN_Miner_WHEN_PoolHasBlocksFromSeveralMiners_THEN_OnlyThisMinersBlocksAreMarkedOnItsChart()
     {
         const string address = "bc1qalicealicealice";
@@ -1116,5 +1166,46 @@ public sealed class ComponentTests : WebTestContext
 
         var marker = Assert.Single(miner.FindAll(".chart-plot .chart-marker-block"));
         Assert.Contains("Block 850,010 found", marker.TextContent);
+    }
+
+    [Fact]
+    public void GIVEN_Calculator_WHEN_Opened_THEN_ShowsOddsForItsStartingHashrateAgainstTheLiveNetwork()
+    {
+        NetworkStats.Current.Returns(Network());
+
+        var calculator = Render<Calculator>();
+
+        Assert.Contains("at 100 TH/s", calculator.Find(".card-aside").TextContent);
+        Assert.Equal(5, calculator.FindAll(".card")[1].QuerySelectorAll(".tile").Length);
+        Assert.Contains("92 T", calculator.Markup);
+    }
+
+    [Fact]
+    public void GIVEN_Calculator_WHEN_HashrateAndUnitAreChanged_THEN_OddsFollow()
+    {
+        NetworkStats.Current.Returns(Network());
+        var calculator = Render<Calculator>();
+        var before = calculator.FindAll(".tile-value")[0].TextContent;
+
+        calculator.Find("#calculator-hashrate").Input("2.5");
+        calculator.Find("#calculator-unit").Change("EH/s");
+
+        Assert.Contains("at 2.5 EH/s", calculator.Find(".card-aside").TextContent);
+        Assert.NotEqual(before, calculator.FindAll(".tile-value")[0].TextContent);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public void GIVEN_Calculator_WHEN_HashrateIsEmptyOrNotPositive_THEN_AsksForOneInsteadOfShowingOdds(string typed)
+    {
+        NetworkStats.Current.Returns(Network());
+        var calculator = Render<Calculator>();
+
+        calculator.Find("#calculator-hashrate").Input(typed);
+
+        Assert.Contains("Enter a hashrate above", calculator.Markup);
+        Assert.DoesNotContain("Average wait", calculator.Markup);
     }
 }

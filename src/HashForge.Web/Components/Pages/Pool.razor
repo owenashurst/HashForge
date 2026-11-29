@@ -7,6 +7,7 @@
 @inject IBlockRepository BlockRepository
 @inject NavigationManager Navigation
 @inject IOptions<WebOptions> Options
+@inject INetworkDifficulty Difficulty
 
 <BrandTitle Page="@Name" />
 
@@ -31,6 +32,8 @@ else
     <SectionCard Icon="IconKind.Hashrate" Title="Hashrate" Aside="@($"last {Options.Value.ChartHours} hours")">
         <HashrateChart Samples="_history" Markers="ChartMarkers.For(_pool.Stats.BestShare, _blocks)" />
     </SectionCard>
+
+    <BlockChance Hashrate="_pool.Stats.Hashrate" NetworkDifficulty="Difficulty.Current" />
 
     <SectionCard Icon="IconKind.Miners" Title="Find a miner">
         <form class="inline-form" @onsubmit="OpenMiner">

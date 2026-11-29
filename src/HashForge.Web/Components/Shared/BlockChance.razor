@@ -1,0 +1,47 @@
+@*
+    What a hashrate can expect against the network as it is now. The same card serves a pool, a single
+    miner and the calculator: only the hashrate differs.
+*@
+<SectionCard Icon="IconKind.Chance" Title="Chance of a block" Aside="@Aside"
+             Footnote="Worked out from this hashrate and the network's current difficulty. Mining has no memory: the odds are the same every day, however long it has been since the last block.">
+    @if (NetworkDifficulty <= 0)
+    {
+        <p class="empty">Waiting for the Bitcoin node…</p>
+    }
+    else if (BlockOdds.ExpectedSeconds(Hashrate, NetworkDifficulty) is not { } expected)
+    {
+        <p class="empty">@NoHashrateText</p>
+    }
+    else
+    {
+        <section class="tiles">
+            <StatTile Icon="IconKind.Block" Label="Any given block" Value="@Display.Chance(BlockOdds.ChancePerBlock(Hashrate, NetworkDifficulty))" Hint="chance it is found here" />
+            <StatTile Icon="IconKind.Chance" Label="Next 24 hours" Value="@Chance(Day)" />
+            <StatTile Icon="IconKind.Chance" Label="Next 30 days" Value="@Chance(Month)" />
+            <StatTile Icon="IconKind.Chance" Label="Next year" Value="@Chance(Year)" />
+            <StatTile Icon="IconKind.Clock" Label="Average wait" Value="@Display.Duration(expected)" Hint="for one block" />
+        </section>
+    }
+</SectionCard>
+
+@code {
+    private static readonly TimeSpan Day = TimeSpan.FromDays(1);
+    private static readonly TimeSpan Month = TimeSpan.FromDays(30);
+    private static readonly TimeSpan Year = TimeSpan.FromDays(365);
+
+    /// <summary>Hashes per second.</summary>
+    [Parameter, EditorRequired]
+    public double Hashrate { get; set; }
+
+    /// <summary>The difficulty a block must currently meet; zero while it is not yet known.</summary>
+    [Parameter, EditorRequired]
+    public double NetworkDifficulty { get; set; }
+
+    /// <summary>What to say when there is no hashrate to work from.</summary>
+    [Parameter]
+    public string NoHashrateText { get; set; } = "Nothing is hashing here right now, so there are no odds to give.";
+
+    private string? Aside => Hashrate > 0 ? $"at {Display.Hashrate(Hashrate)}" : null;
+
+    private string Chance(TimeSpan period) => Display.Chance(BlockOdds.ChanceWithin(Hashrate, NetworkDifficulty, period));
+}

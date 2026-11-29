@@ -87,4 +87,45 @@ public sealed class DisplayTests
 
         Assert.Equal("bc1qabcdef…a\u030Aa\u030Aa\u030Aa\u030Aa\u030Aa\u030A", shortened);
     }
+
+    [Theory]
+    [InlineData(null, "–")]
+    [InlineData(double.NaN, "–")]
+    [InlineData(0d, "0%")]
+    [InlineData(-0.2, "0%")]
+    [InlineData(1d, ">99.9%")]
+    [InlineData(0.9996, ">99.9%")]
+    [InlineData(0.632, "63.2%")]
+    [InlineData(0.125, "12.5%")]
+    [InlineData(0.01, "1%")]
+    [InlineData(0.004, "1 in 250")]
+    [InlineData(1.0 / 60_612, "1 in 60,600")]
+    [InlineData(1.0 / 8_724_000, "1 in 8.72 million")]
+    [InlineData(1e-10, "1 in 10 billion")]
+    [InlineData(1e-15, "1 in over a trillion")]
+    public void GIVEN_Chance_WHEN_ProbabilityGiven_THEN_LikelyOnesArePercentagesAndUnlikelyOnesAreOneInSoMany(double? probability, string expected)
+    {
+        Assert.Equal(expected, Display.Chance(probability));
+    }
+
+    [Theory]
+    [InlineData(null, "–")]
+    [InlineData(-1d, "–")]
+    [InlineData(double.NaN, "–")]
+    [InlineData(0.002, "under a second")]
+    [InlineData(45d, "45 seconds")]
+    [InlineData(600d, "10 minutes")]
+    [InlineData(5400d, "90 minutes")]
+    [InlineData(9000d, "2.5 hours")]
+    [InlineData(86_400d * 3.5, "3.5 days")]
+    [InlineData(86_400d * 400, "400 days")]
+    [InlineData(31_557_600d * 4.2, "4.2 years")]
+    [InlineData(31_557_600d * 165, "165 years")]
+    [InlineData(31_557_600d * 20_340, "20,300 years")]
+    [InlineData(31_557_600d * 3.4e6, "3.4 million years")]
+    [InlineData(double.PositiveInfinity, "countless years")]
+    public void GIVEN_Duration_WHEN_SecondsGiven_THEN_UsesTheLargestUnitThatSuits(double? seconds, string expected)
+    {
+        Assert.Equal(expected, Display.Duration(seconds));
+    }
 }

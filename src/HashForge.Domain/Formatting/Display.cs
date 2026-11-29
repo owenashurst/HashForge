@@ -16,6 +16,22 @@ public static class Display
     private const double SmallestShownPercent = 0.005;
     private const string BelowSmallestPercent = "<0.01%";
 
+    // A chance below this reads better as "1 in 250" than as a percentage full of zeros.
+    private const double SmallestPercentChance = 0.01;
+    private const double NearCertainChance = 0.9995;
+    private const string NearCertain = ">99.9%";
+
+    private const double SecondsPerMinute = 60;
+    private const double SecondsPerHour = 3600;
+    private const double SecondsPerDay = 86_400;
+    private const double SecondsPerYear = 365.25 * SecondsPerDay;
+
+    // Each unit is used until the next one up would read as at least two.
+    private const double UnitChangeover = 2;
+    private const double Million = 1e6;
+    private const double Billion = 1e9;
+    private const double Trillion = 1e12;
+
     private static readonly string[] HashrateUnits = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s", "ZH/s"];
     private static readonly string[] DifficultyUnits = ["", "K", "M", "G", "T", "P", "E", "Z"];
     private static readonly string[] ByteUnits = ["B", "kB", "MB", "GB", "TB"];
@@ -41,6 +57,31 @@ public static class Display
 
     public static string Bitcoin(long satoshis) =>
         ((decimal)satoshis / SatoshisPerBitcoin).ToString("0.00000000", CultureInfo.InvariantCulture) + " BTC";
+
+    /// <summary>
+    /// A chance from 0 to 1 as people say it: "12.5%" when it is likely enough for a percentage to mean
+    /// something, "1 in 60,600" when it is not. A dash when the chance is unknown.
+    /// </summary>
+    public static string Chance(double? probability) => probability switch
+    {
+        null or double.NaN => None,
+        <= 0 => "0%",
+        >= NearCertainChance => NearCertain,
+        >= SmallestPercentChance => Percent(probability.Value * 100),
+        _ => $"1 in {Rounded(1 / probability.Value)}",
+    };
+
+    /// <summary>A length of time in the largest unit that suits it, e.g. "3.5 days" or "165 years"; a dash when unknown.</summary>
+    public static string Duration(double? seconds) => seconds switch
+    {
+        null or double.NaN or < 0 => None,
+        < 1 => "under a second",
+        < UnitChangeover * SecondsPerMinute => $"{Rounded(seconds.Value)} seconds",
+        < UnitChangeover * SecondsPerHour => $"{Rounded(seconds.Value / SecondsPerMinute)} minutes",
+        < UnitChangeover * SecondsPerDay => $"{Rounded(seconds.Value / SecondsPerHour)} hours",
+        < UnitChangeover * SecondsPerYear => $"{Rounded(seconds.Value / SecondsPerDay)} days",
+        _ => $"{Rounded(seconds.Value / SecondsPerYear)} years",
+    };
 
     /// <summary>How long ago something happened, e.g. "5m ago".</summary>
     public static string Age(DateTimeOffset? timestamp, DateTimeOffset now)
@@ -76,6 +117,36 @@ public static class Display
         return count <= ShortPrefixLength + ShortSuffixLength + 1
             ? value
             : $"{characters.SubstringByTextElements(0, ShortPrefixLength)}…{characters.SubstringByTextElements(count - ShortSuffixLength)}";
+    }
+
+    /// <summary>A number to about three figures, with the very large ones in words: "4.2", "165", "60,600", "8.7 million".</summary>
+    private static string Rounded(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return "countless";
+        }
+
+        return value switch
+        {
+            >= Trillion => "over a trillion",
+            >= Billion => $"{ThreeFigures(value / Billion)} billion",
+            >= Million => $"{ThreeFigures(value / Million)} million",
+            _ => ThreeFigures(value),
+        };
+    }
+
+    private static string ThreeFigures(double value)
+    {
+        if (value <= 0)
+        {
+            return "0";
+        }
+
+        const int Figures = 3;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(value)) - (Figures - 1));
+        var rounded = Math.Round(value / magnitude) * magnitude;
+        return rounded.ToString(rounded < 100 ? "0.##" : "N0", CultureInfo.InvariantCulture);
     }
 
     private static string Scale(double value, string[] units)

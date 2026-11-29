@@ -20,4 +20,5 @@ public enum IconKind
     Connections,
     Port,
     Reward,
+    Chance,
 }

@@ -6,6 +6,7 @@
 @inject IOptions<HashForge.Mining.MiningOptions> MiningSettings
 @inject IBlockRepository BlockRepository
 @inject IOptions<WebOptions> Options
+@inject INetworkDifficulty Difficulty
 
 <BrandTitle Page="Miner" />
 
@@ -33,6 +34,8 @@ else
     <SectionCard Icon="IconKind.Hashrate" Title="Hashrate" Aside="@($"last {MiningSettings.Value.MinerHistoryHours:0.#} hours")">
         <HashrateChart Samples="_history" Description="Miner hashrate over time" ShowMiners="false" Markers="ChartMarkers.For(_miner.Stats.BestShare, _blocks)" />
     </SectionCard>
+
+    <BlockChance Hashrate="_miner.Stats.Hashrate" NetworkDifficulty="Difficulty.Current" />
 
     <SectionCard Icon="IconKind.Miners" Title="Workers" Aside="@($"{_miner.Workers.Count} seen")" Flush="true">
         <div class="table-scroll">

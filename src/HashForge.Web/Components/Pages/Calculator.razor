@@ -1,0 +1,69 @@
+@page "/calculator"
+@rendermode InteractiveServer
+@inherits RefreshingComponent
+@inject INetworkDifficulty Difficulty
+@inject INetworkStatsStore NetworkStats
+
+<BrandTitle Page="Calculator" />
+
+<div class="page-head">
+    <h1>Block chance calculator</h1>
+    <p>What a hashrate can expect against the Bitcoin network as it is right now. The figures follow the network's difficulty as it changes.</p>
+</div>
+
+<SectionCard Icon="IconKind.Hashrate" Title="Hashrate">
+    <div class="inline-form">
+        <label for="calculator-hashrate">Hashrate</label>
+        <div class="input-with-unit">
+            <input id="calculator-hashrate" type="number" min="0" step="any" inputmode="decimal" autocomplete="off"
+                   @bind="_amount" @bind:event="oninput" />
+            <label class="visually-hidden" for="calculator-unit">Unit</label>
+            <select id="calculator-unit" @bind="_unit">
+                @foreach (var unit in Units)
+                {
+                    <option value="@unit.Name">@unit.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+</SectionCard>
+
+<BlockChance Hashrate="Hashrate" NetworkDifficulty="Difficulty.Current" NoHashrateText="Enter a hashrate above to see its odds." />
+
+<SectionCard Icon="IconKind.Network" Title="Bitcoin network">
+    @if (_network is null)
+    {
+        <p class="empty">Waiting for the Bitcoin node…</p>
+    }
+    else
+    {
+        <section class="tiles">
+            <StatTile Icon="IconKind.Difficulty" Label="Difficulty" Value="@Display.Difficulty(Difficulty.Current)" />
+            <StatTile Icon="IconKind.Network" Label="Network hashrate" Value="@Display.Hashrate(_network.NetworkHashrate)" />
+            <StatTile Icon="IconKind.Block" Label="Block height" Value="@Display.Count(_network.Height)" Hint="@_network.Chain" />
+        </section>
+    }
+</SectionCard>
+
+@code {
+    private const string DefaultUnit = "TH/s";
+    private const double DefaultAmount = 100;
+
+    private static readonly (string Name, double HashesPerSecond)[] Units =
+    [
+        ("kH/s", 1e3), ("MH/s", 1e6), ("GH/s", 1e9), ("TH/s", 1e12), ("PH/s", 1e15), ("EH/s", 1e18),
+    ];
+
+    private NetworkStats? _network;
+    private double? _amount = DefaultAmount;
+    private string _unit = DefaultUnit;
+
+    /// <summary>Zero for anything that is not a positive number, which the card below shows as having no odds to give.</summary>
+    private double Hashrate => _amount is > 0 and var amount ? amount * Units.First(u => u.Name == _unit).HashesPerSecond : 0;
+
+    protected override Task LoadAsync()
+    {
+        _network = NetworkStats.Current;
+        return Task.CompletedTask;
+    }
+}

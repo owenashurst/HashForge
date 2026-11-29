@@ -198,6 +198,11 @@ tr.stopped td { color: var(--text-secondary); }
 .inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .inline-form label { font-size: 0.85rem; color: var(--text-secondary); }
 .inline-form input { flex: 1 1 18rem; width: auto; }
+.inline-form select { flex: 0 0 auto; width: auto; }
+/* A number and its unit stay side by side at any width; only the label may move to the line above. */
+.input-with-unit { flex: 1 1 14rem; display: flex; gap: 0.5rem; min-width: 0; max-width: 28rem; }
+.input-with-unit input { flex: 1 1 auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .stack-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.85rem; align-items: end; }
 .stack-form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }
 .form-status { margin: 1rem 0 0; }
