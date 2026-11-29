@@ -30,10 +30,13 @@ public sealed class ChainTipPoller(
 
         var tip = await tipSource.GetBestBlockHashAsync(cancellationToken).ConfigureAwait(false);
         var status = refresher.Status;
-        var isStale = timeProvider.GetUtcNow() - status.RefreshedAt >= _refreshInterval;
-        if (tip != status.Tip || isStale)
+        if (tip != status.Tip)
         {
-            await refresher.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await refresher.RefreshAsync(RefreshTrigger.ChainTipMoved, cancellationToken).ConfigureAwait(false);
+        }
+        else if (timeProvider.GetUtcNow() - status.RefreshedAt >= _refreshInterval)
+        {
+            await refresher.RefreshAsync(RefreshTrigger.Routine, cancellationToken).ConfigureAwait(false);
         }
     }
 }

@@ -49,7 +49,7 @@ public sealed partial class FoundBlockRecorder(
             await RunStepAsync(observer.GetType().Name, () => observer.OnBlockFoundAsync(found, cancellationToken)).ConfigureAwait(false);
         }
 
-        await RunStepAsync("template refresh", () => templateRefresher.RefreshAsync(cancellationToken)).ConfigureAwait(false);
+        await RunStepAsync("template refresh", () => templateRefresher.RefreshAsync(RefreshTrigger.BlockFound, cancellationToken)).ConfigureAwait(false);
     }
 
     private FoundBlock Describe(MiningJob job, BlockCandidate block, ShareResult share, BlockSubmissionResult nodeVerdict) => new(

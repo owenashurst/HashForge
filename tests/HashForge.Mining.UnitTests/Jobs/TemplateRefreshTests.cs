@@ -19,6 +19,7 @@ public sealed class TemplateRefreshTests
     private readonly FakeTimeProvider _time = new(TestData.Now);
     private readonly NetworkStatsStore _networkStats = new();
     private readonly ILogger<NodeReadiness> _readinessLogger = Substitute.For<ILogger<NodeReadiness>>();
+    private readonly RecordingLogger<TemplateRefresher> _log = new();
     private readonly NodeReadiness _readiness;
     private readonly TemplateRefresher _refresher;
     private readonly ChainTipPoller _poller;
@@ -29,7 +30,7 @@ public sealed class TemplateRefreshTests
         SetTip(TestData.PreviousBlockHash);
         NodeIs(chain: "main", downloading: false);
         _readiness = new NodeReadiness(_networkStats, _readinessLogger);
-        _refresher = new TemplateRefresher(_templates, _sink, _readiness, _time, NullLogger<TemplateRefresher>.Instance);
+        _refresher = new TemplateRefresher(_templates, _sink, _readiness, _time, _log);
         _poller = new ChainTipPoller(
             _tips, _refresher, _readiness, _time, TestData.Options(o => { o.TemplateRefreshSeconds = 30; o.ChainTipPollSeconds = 2; }));
     }
@@ -127,7 +128,7 @@ public sealed class TemplateRefreshTests
     [Fact]
     public async Task GIVEN_PollerExecuteAsync_WHEN_AnotherSourceAlreadyRefreshedForThisTip_THEN_PollerDoesNotRepeatIt()
     {
-        await _refresher.RefreshAsync(CancellationToken.None);
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
         _sink.ClearReceivedCalls();
 
         await _poller.ExecuteAsync(CancellationToken.None);
@@ -200,13 +201,13 @@ public sealed class TemplateRefreshTests
         _templates.GetBlockTemplateAsync(Arg.Any<CancellationToken>())
             .Returns<BlockTemplate>(_ => throw new BitcoinRpcException(errorCode, "Bitcoin Core is in initial sync"));
 
-        await _refresher.RefreshAsync(CancellationToken.None);
-        await _refresher.RefreshAsync(CancellationToken.None);
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
         _sink.DidNotReceiveWithAnyArgs().Publish(default!);
         Assert.Null(_refresher.Status.Tip);
 
         SetTip(TestData.PreviousBlockHash);
-        await _refresher.RefreshAsync(CancellationToken.None);
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
 
         _sink.ReceivedWithAnyArgs(1).Publish(default!);
     }
@@ -216,7 +217,7 @@ public sealed class TemplateRefreshTests
     {
         _templates.GetBlockTemplateAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new BitcoinRpcException(-1, "boom"));
 
-        await Assert.ThrowsAsync<BitcoinRpcException>(() => _refresher.RefreshAsync(CancellationToken.None));
+        await Assert.ThrowsAsync<BitcoinRpcException>(() => _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None));
     }
 
     [Fact]
@@ -236,7 +237,7 @@ public sealed class TemplateRefreshTests
         var published = new List<int>();
         _sink.When(s => s.Publish(Arg.Any<BlockTemplate>())).Do(call => published.Add(call.Arg<BlockTemplate>().Height));
 
-        await Task.WhenAll(Enumerable.Range(0, 25).Select(_ => Task.Run(() => _refresher.RefreshAsync(CancellationToken.None))));
+        await Task.WhenAll(Enumerable.Range(0, 25).Select(_ => Task.Run(() => _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None))));
 
         Assert.False(overlapped);
         Assert.Equal(Enumerable.Range(1, 25), published);
@@ -324,5 +325,71 @@ public sealed class TemplateRefreshTests
         await listener.StopAsync(CancellationToken.None);
 
         _sink.Received(1).Publish(Arg.Is<BlockTemplate>(t => t.PreviousBlockHash == newTip));
+    }
+
+    [Theory]
+    [InlineData(RefreshTrigger.BlockAnnounced, "the node announced a block over ZeroMQ")]
+    [InlineData(RefreshTrigger.ChainTipMoved, "polling found a new chain tip")]
+    [InlineData(RefreshTrigger.BlockFound, "the pool found a block")]
+    [InlineData(RefreshTrigger.Routine, "routine refresh")]
+    public async Task GIVEN_RefreshAsync_WHEN_TemplateIsForANewBlock_THEN_LogSaysWorkWasSentAndWhy(RefreshTrigger trigger, string reason)
+    {
+        await _refresher.RefreshAsync(trigger, CancellationToken.None);
+
+        Assert.Equal(
+            [$"Now mining block 850000 on top of {TestData.PreviousBlockHash}; new work sent to miners with 0 transactions and a 3.12500000 BTC reward ({reason})"],
+            _log.Messages(LogLevel.Information));
+    }
+
+    [Fact]
+    public async Task GIVEN_RefreshAsync_WHEN_TemplateIsForTheSameBlock_THEN_LogSaysWorkWasRefreshed()
+    {
+        await _refresher.RefreshAsync(RefreshTrigger.ChainTipMoved, CancellationToken.None);
+        _templates.GetBlockTemplateAsync(Arg.Any<CancellationToken>()).Returns(TestData.Template(transactionCount: 3));
+
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
+
+        Assert.Equal(
+            "Refreshed work for block 850000 sent to miners with 3 transactions and a 3.12500000 BTC reward (routine refresh)",
+            _log.Messages(LogLevel.Information).Last());
+    }
+
+    [Fact]
+    public async Task GIVEN_RefreshAsync_WHEN_NodeIsNotReady_THEN_NoWorkIsLoggedAsSent()
+    {
+        _templates.GetBlockTemplateAsync(Arg.Any<CancellationToken>())
+            .Returns<BlockTemplate>(_ => throw new BitcoinRpcException(-10, "Bitcoin Core is in initial sync"));
+
+        await _refresher.RefreshAsync(RefreshTrigger.Routine, CancellationToken.None);
+
+        Assert.Empty(_log.Entries);
+    }
+
+    [Fact]
+    public async Task GIVEN_PollerExecuteAsync_WHEN_TipMovedOrTemplateIsStale_THEN_LogNamesWhichOneItWas()
+    {
+        await _poller.ExecuteAsync(CancellationToken.None);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await _poller.ExecuteAsync(CancellationToken.None);
+
+        var messages = _log.Messages(LogLevel.Information).ToList();
+        Assert.EndsWith("(polling found a new chain tip)", messages[0], StringComparison.Ordinal);
+        Assert.EndsWith("(routine refresh)", messages[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GIVEN_Listener_WHEN_NodeAnnouncesBlock_THEN_AnnouncementAndTheWorkItLedToAreLogged()
+    {
+        var newTip = new string('8', 64);
+        SetTip(newTip);
+        var listenerLog = new RecordingLogger<BlockNotificationListener>();
+        using var listener = new BlockNotificationListener(Source(newTip), _refresher, _readiness, _time, listenerLog);
+
+        await listener.StartAsync(CancellationToken.None);
+        await WaitForAsync(() => _log.Entries.Count > 0);
+        await listener.StopAsync(CancellationToken.None);
+
+        Assert.Contains($"The node announced block {newTip} over ZeroMQ; fetching new work", listenerLog.Messages(LogLevel.Information));
+        Assert.EndsWith("(the node announced a block over ZeroMQ)", _log.Messages(LogLevel.Information).Single(), StringComparison.Ordinal);
     }
 }

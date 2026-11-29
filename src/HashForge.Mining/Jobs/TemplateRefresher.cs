@@ -1,4 +1,5 @@
 using HashForge.Bitcoin.Rpc;
+using HashForge.Domain.Formatting;
 using Microsoft.Extensions.Logging;
 
 namespace HashForge.Mining.Jobs;
@@ -28,12 +29,12 @@ public sealed partial class TemplateRefresher(
 
     public void Dispose() => _gate.Dispose();
 
-    public async Task RefreshAsync(CancellationToken cancellationToken)
+    public async Task RefreshAsync(RefreshTrigger trigger, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await FetchAndPublishAsync(cancellationToken).ConfigureAwait(false);
+            await FetchAndPublishAsync(trigger, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -41,7 +42,7 @@ public sealed partial class TemplateRefresher(
         }
     }
 
-    private async Task FetchAndPublishAsync(CancellationToken cancellationToken)
+    private async Task FetchAndPublishAsync(RefreshTrigger trigger, CancellationToken cancellationToken)
     {
         BlockTemplate template;
         try
@@ -55,10 +56,7 @@ public sealed partial class TemplateRefresher(
         }
 
         readiness.ReportReady();
-        if (template.PreviousBlockHash != _status.Tip)
-        {
-            LogNewBlock(template.Height, template.PreviousBlockHash);
-        }
+        var isNewBlock = template.PreviousBlockHash != _status.Tip;
 
         _status = new TemplateStatus(template.PreviousBlockHash, timeProvider.GetUtcNow())
         {
@@ -66,8 +64,41 @@ public sealed partial class TemplateRefresher(
             Difficulty = template.Difficulty(),
         };
         sink.Publish(template);
+
+        // Written after publishing, so each line means the work has gone out to the miners.
+        LogWorkSent(template, isNewBlock, trigger);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Now mining block {Height} on top of {PreviousBlockHash}")]
-    private partial void LogNewBlock(int height, string previousBlockHash);
+    private void LogWorkSent(BlockTemplate template, bool isNewBlock, RefreshTrigger trigger)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var reward = Display.Bitcoin(template.CoinbaseValue);
+        var reason = Describe(trigger);
+        if (isNewBlock)
+        {
+            LogNewBlock(template.Height, template.PreviousBlockHash, template.Transactions.Count, reward, reason);
+        }
+        else
+        {
+            LogRefreshedWork(template.Height, template.Transactions.Count, reward, reason);
+        }
+    }
+
+    private static string Describe(RefreshTrigger trigger) => trigger switch
+    {
+        RefreshTrigger.BlockAnnounced => "the node announced a block over ZeroMQ",
+        RefreshTrigger.ChainTipMoved => "polling found a new chain tip",
+        RefreshTrigger.BlockFound => "the pool found a block",
+        _ => "routine refresh",
+    };
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Now mining block {Height} on top of {PreviousBlockHash}; new work sent to miners with {Transactions} transactions and a {Reward} reward ({Trigger})")]
+    private partial void LogNewBlock(int height, string previousBlockHash, int transactions, string reward, string trigger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Refreshed work for block {Height} sent to miners with {Transactions} transactions and a {Reward} reward ({Trigger})")]
+    private partial void LogRefreshedWork(int height, int transactions, string reward, string trigger);
 }

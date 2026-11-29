@@ -191,7 +191,7 @@ public sealed class ShareProcessorTests
         var expected = ExpectedBlock();
         await _repository.Received(1).AddAsync(expected, Arg.Any<CancellationToken>());
         await _blockObserver.Received(1).OnBlockFoundAsync(expected, Arg.Any<CancellationToken>());
-        await _refresher.Received(1).RefreshAsync(Arg.Any<CancellationToken>());
+        await _refresher.Received(1).RefreshAsync(RefreshTrigger.BlockFound, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class ShareProcessorTests
 
         await _repository.Received(1).AddAsync(ExpectedBlock(accepted: false, reason: "high-hash"), Arg.Any<CancellationToken>());
         await _blockObserver.DidNotReceiveWithAnyArgs().OnBlockFoundAsync(default!, default);
-        await _refresher.DidNotReceiveWithAnyArgs().RefreshAsync(default);
+        await _refresher.DidNotReceiveWithAnyArgs().RefreshAsync(default, default);
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public sealed class ShareProcessorTests
         await Recorder().RecordAsync(_job, Candidate, Result(), NodeAccepted, CancellationToken.None);
 
         await _blockObserver.Received(1).OnBlockFoundAsync(ExpectedBlock(), Arg.Any<CancellationToken>());
-        await _refresher.Received(1).RefreshAsync(Arg.Any<CancellationToken>());
+        await _refresher.Received(1).RefreshAsync(RefreshTrigger.BlockFound, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -224,6 +224,6 @@ public sealed class ShareProcessorTests
         await Recorder(failing, _blockObserver).RecordAsync(_job, Candidate, Result(), NodeAccepted, CancellationToken.None);
 
         await _blockObserver.Received(1).OnBlockFoundAsync(ExpectedBlock(), Arg.Any<CancellationToken>());
-        await _refresher.Received(1).RefreshAsync(Arg.Any<CancellationToken>());
+        await _refresher.Received(1).RefreshAsync(RefreshTrigger.BlockFound, Arg.Any<CancellationToken>());
     }
 }

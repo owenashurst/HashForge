@@ -62,7 +62,7 @@ public sealed partial class BlockNotificationListener(
         LogBlockAnnounced(blockHash);
         try
         {
-            await refresher.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            await refresher.RefreshAsync(RefreshTrigger.BlockAnnounced, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -82,7 +82,7 @@ public sealed partial class BlockNotificationListener(
     [LoggerMessage(Level = LogLevel.Warning, Message = "No ZeroMQ address is configured, so new blocks are detected by polling only. Set BitcoinNode:ZmqBlockUrl for instant detection")]
     private partial void LogDisabled();
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Node announced block {BlockHash}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "The node announced block {BlockHash} over ZeroMQ; fetching new work")]
     private partial void LogBlockAnnounced(string blockHash);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The ZeroMQ block feed failed; reconnecting shortly. Polling continues meanwhile")]
