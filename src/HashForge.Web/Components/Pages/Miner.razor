@@ -4,6 +4,8 @@
 @inject IStatisticsReader Statistics
 @inject IMinerHistory History
 @inject IOptions<HashForge.Mining.MiningOptions> MiningSettings
+@inject IBlockRepository BlockRepository
+@inject IOptions<WebOptions> Options
 
 <BrandTitle Page="Miner" />
 
@@ -29,7 +31,7 @@ else
     <StatsTiles Stats="_miner.Stats" Now="Now" />
 
     <SectionCard Icon="IconKind.Hashrate" Title="Hashrate" Aside="@($"last {MiningSettings.Value.MinerHistoryHours:0.#} hours")">
-        <HashrateChart Samples="_history" Description="Miner hashrate over time" ShowMiners="false" />
+        <HashrateChart Samples="_history" Description="Miner hashrate over time" ShowMiners="false" Markers="ChartMarkers.For(_miner.Stats.BestShare, _blocks)" />
     </SectionCard>
 
     <SectionCard Icon="IconKind.Miners" Title="Workers" Aside="@($"{_miner.Workers.Count} seen")" Flush="true">
@@ -68,6 +70,7 @@ else
 @code {
     private MinerSnapshot? _miner;
     private IReadOnlyList<PoolHistorySample> _history = [];
+    private IReadOnlyList<FoundBlock> _blocks = [];
     private bool _isValidAddress;
 
     [Parameter]
@@ -76,7 +79,7 @@ else
     [Parameter]
     public string Address { get; set; } = string.Empty;
 
-    protected override Task LoadAsync()
+    protected override async Task LoadAsync()
     {
         // The address comes straight from the URL, so it is checked before being looked up or displayed.
         _isValidAddress = AddressFormat.IsPlausible(Address);
@@ -84,6 +87,10 @@ else
         _history = _miner is null
             ? []
             : [.. History.Get(PoolName, Address).Select(s => new PoolHistorySample(PoolName, s.Timestamp, s.Hashrate, 1, s.Workers))];
-        return Task.CompletedTask;
+
+        // The chart marks the blocks this miner found. In a shared pool the others' blocks are on the pool's page.
+        _blocks = _miner is null
+            ? []
+            : [.. (await BlockRepository.GetRecentForPoolAsync(PoolName, Options.Value.RecentBlockCount, Cancellation)).Where(b => b.Worker.Address == Address)];
     }
 }

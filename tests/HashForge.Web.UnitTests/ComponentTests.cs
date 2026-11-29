@@ -136,9 +136,12 @@ public sealed class ComponentTests : WebTestContext
         var chart = Render<HashrateChart>(p => p.Add(c => c.Samples, [Sample(0, 1e12), Sample(5, 2e12), Sample(10, 2.4e12)]));
 
         Assert.Equal(3, chart.Find("polyline.chart-line").GetAttribute("points")!.Split(' ').Length);
-        Assert.Equal(3, chart.FindAll("circle.chart-hit").Count);
-        Assert.Contains("2.4 TH/s, 3 miners", chart.Find("circle.chart-hit:last-of-type title").TextContent);
-        Assert.Contains("5 TH/s", chart.Markup);
+        var tips = chart.FindAll(".chart-col .chart-tip");
+        Assert.Equal(3, tips.Count);
+        Assert.Contains("2.4 TH/s", tips[^1].TextContent);
+        Assert.Contains("3 miners, 4 workers", tips[^1].TextContent);
+        Assert.Equal("5 TH/s", chart.FindAll(".chart-y-label")[^1].TextContent);
+        Assert.Equal("2.4 TH/s", chart.Find(".chart-value").TextContent);
         Assert.Equal(3, chart.FindAll("details tbody tr").Count);
     }
 
@@ -777,11 +780,11 @@ public sealed class ComponentTests : WebTestContext
         var miner = Render<Miner>(p => p.Add(x => x.PoolName, "pplns").Add(x => x.Address, "bc1qalicealicealice"));
 
         Assert.Equal("Miner hashrate over time", miner.Find("svg[role=img]").GetAttribute("aria-label"));
-        Assert.Equal(3, miner.FindAll("circle.chart-hit").Count);
-        Assert.Contains("4.8 TH/s", miner.Find("text.chart-value").TextContent);
+        Assert.Equal(3, miner.FindAll(".chart-col").Count);
+        Assert.Contains("4.8 TH/s", miner.Find(".chart-value").TextContent);
         Assert.Contains("last 24 hours", miner.Markup);
         Assert.DoesNotContain("Miners</th>", miner.Markup);
-        Assert.DoesNotContain("miners</title>", miner.Markup);
+        Assert.All(miner.FindAll(".chart-tip"), tip => Assert.DoesNotContain("miner", tip.TextContent));
     }
 
     [Fact]
@@ -1020,5 +1023,98 @@ public sealed class ComponentTests : WebTestContext
         var home = Render<Home>();
 
         Assert.DoesNotContain(address, home.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GIVEN_HashrateChart_WHEN_Rendered_THEN_NoLabelIsDrawnInsideTheScaledDrawing()
+    {
+        // Lettering inside the drawing shrinks with it on a narrow screen, which is what made the old chart unreadable.
+        var chart = Render<HashrateChart>(p => p.Add(c => c.Samples, [Sample(0, 1e12), Sample(5, 2e12)]));
+
+        Assert.Empty(chart.FindAll("svg text"));
+        Assert.Equal("none", chart.Find("svg[role=img]").GetAttribute("preserveAspectRatio"));
+    }
+
+    [Fact]
+    public void GIVEN_HashrateChart_WHEN_MarkersFallWithinItsTime_THEN_EachIsDrawnWhereItHappenedAndNamedInTheLegend()
+    {
+        ChartMarker[] markers =
+        [
+            new(ChartMarkerKind.Block, Now.AddMinutes(5), "Block 850,001 found", "block/abc"),
+            new(ChartMarkerKind.BestShare, Now.AddMinutes(10), "Best share 8.1 G"),
+        ];
+
+        var chart = Render<HashrateChart>(p => p
+            .Add(c => c.Samples, [Sample(0, 1e12), Sample(10, 2e12), Sample(20, 2.4e12)])
+            .Add(c => c.Markers, markers));
+
+        var block = chart.Find(".chart-plot .chart-marker-block");
+        Assert.Contains("left: 25%", block.GetAttribute("style"));
+        Assert.Equal("block/abc", block.QuerySelector("a")!.GetAttribute("href"));
+        Assert.Contains("Block 850,001 found", block.TextContent);
+        Assert.Contains("left: 50%", chart.Find(".chart-plot .chart-marker-best").GetAttribute("style"));
+        Assert.Contains("1 block found", chart.Find(".chart-legend").TextContent);
+        Assert.Contains("Best share 8.1 G, 1 Jan 12:10", chart.Find(".chart-legend").TextContent);
+        Assert.DoesNotContain("before this chart", chart.Markup);
+    }
+
+    [Fact]
+    public void GIVEN_HashrateChart_WHEN_MarkersAreOlderThanItsTime_THEN_TheyAreNotDrawnButTheBestShareIsStillNamed()
+    {
+        ChartMarker[] markers =
+        [
+            new(ChartMarkerKind.Block, Now.AddDays(-3), "Block 849,000 found", "block/old"),
+            new(ChartMarkerKind.BestShare, Now.AddDays(-2), "Best share 8.1 G"),
+        ];
+
+        var chart = Render<HashrateChart>(p => p
+            .Add(c => c.Samples, [Sample(0, 1e12), Sample(10, 2e12)])
+            .Add(c => c.Markers, markers));
+
+        Assert.Empty(chart.FindAll(".chart-plot .chart-marker"));
+        Assert.Contains("Best share 8.1 G, 30 Dec 12:00 (before this chart)", chart.Find(".chart-legend").TextContent);
+        Assert.DoesNotContain("found", chart.Find(".chart-legend").TextContent);
+    }
+
+    [Fact]
+    public void GIVEN_ChartMarkers_WHEN_BlocksAndBestShareGiven_THEN_OnlyAcceptedBlocksAreMarkedAndEachLinksToItsPage()
+    {
+        var markers = ChartMarkers.For(new BestShare(8.1e9, "bc1qalice.rig1", Now), [Block(), Block(accepted: false)]);
+
+        var block = Assert.Single(markers, m => m.Kind == ChartMarkerKind.Block);
+        Assert.Equal("Block 850,001 found", block.Label);
+        Assert.Equal("block/" + new string('a', 64), block.Href);
+        Assert.Equal(Now.AddMinutes(-3), block.At);
+        var best = Assert.Single(markers, m => m.Kind == ChartMarkerKind.BestShare);
+        Assert.Equal("Best share 8.1 G", best.Label);
+        Assert.Null(best.Href);
+    }
+
+    [Fact]
+    public void GIVEN_ChartMarkers_WHEN_NoBestShareOrBlocks_THEN_ReturnsNone()
+    {
+        Assert.Empty(ChartMarkers.For(null, []));
+    }
+
+    [Fact]
+    public void GIVEN_Miner_WHEN_PoolHasBlocksFromSeveralMiners_THEN_OnlyThisMinersBlocksAreMarkedOnItsChart()
+    {
+        const string address = "bc1qalicealicealice";
+        Statistics.GetMiner("pplns", address).Returns(new MinerSnapshot(address, Stats(), []));
+        MinerHistory.Get("pplns", address).Returns(
+        [
+            new MinerHistorySample(Now.AddMinutes(-10).ToUnixTimeSeconds(), 4.1e12, 1),
+            new MinerHistorySample(Now.ToUnixTimeSeconds(), 4.8e12, 1),
+        ]);
+        Blocks.GetRecentForPoolAsync("pplns", Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            Block() with { Worker = new WorkerIdentity(address, "rig1"), Height = 850_010 },
+            Block() with { Height = 850_011 },
+        ]);
+
+        var miner = Render<Miner>(p => p.Add(x => x.PoolName, "pplns").Add(x => x.Address, address));
+
+        var marker = Assert.Single(miner.FindAll(".chart-plot .chart-marker-block"));
+        Assert.Contains("Block 850,010 found", marker.TextContent);
     }
 }

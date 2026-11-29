@@ -29,7 +29,7 @@ else
     <StatsTiles Stats="_pool.Stats" Now="Now" />
 
     <SectionCard Icon="IconKind.Hashrate" Title="Hashrate" Aside="@($"last {Options.Value.ChartHours} hours")">
-        <HashrateChart Samples="_history" />
+        <HashrateChart Samples="_history" Markers="ChartMarkers.For(_pool.Stats.BestShare, _blocks)" />
     </SectionCard>
 
     <SectionCard Icon="IconKind.Miners" Title="Find a miner">

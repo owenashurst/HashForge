@@ -1,5 +1,10 @@
 @using System.Globalization
 
+@*
+    Only the line is drawn in SVG, stretched to whatever shape the page gives it. Every piece of text is
+    ordinary HTML laid over the top, so it stays the size the page's text is: lettering inside a scaled
+    drawing shrinks with it, and on a phone became too small to read.
+*@
 @if (Samples.Count < 2)
 {
     <p class="muted">The chart appears once a few readings have been collected.</p>
@@ -7,27 +12,88 @@
 else
 {
     <figure class="chart">
-        <svg viewBox="0 0 @ViewWidth @ViewHeight" role="img" aria-label="@Description">
-            @foreach (var fraction in GridFractions)
-            {
-                var y = Area.Bottom - (fraction * Area.Height);
-                <line class="chart-grid" x1="@F(Area.Left)" x2="@F(Area.Right)" y1="@F(y)" y2="@F(y)" />
-                @Label("chart-axis", Area.Left - 8, y + 4, "end", Display.Hashrate(_axisMaximum * fraction))
-            }
-            @Label("chart-axis", Area.Left, ViewHeight - 6, "start", TimeLabel(_points[0]))
-            @Label("chart-axis", Area.Right, ViewHeight - 6, "end", TimeLabel(_points[^1]))
+        <div class="chart-frame">
+            <div class="chart-y" aria-hidden="true">
+                <span class="chart-y-sizer">@AxisLabel(1)</span>
+                @foreach (var fraction in GridFractions)
+                {
+                    <span class="chart-y-label" style="top: @P((1 - fraction) * Full)%">@AxisLabel(fraction)</span>
+                }
+            </div>
+            <div class="chart-plot">
+                <svg viewBox="0 0 @Full @Full" preserveAspectRatio="none" role="img" aria-label="@Description">
+                    @foreach (var fraction in GridFractions)
+                    {
+                        <line class="chart-grid" x1="0" x2="@Full" y1="@P((1 - fraction) * Full)" y2="@P((1 - fraction) * Full)" />
+                    }
+                    <polygon class="chart-fill" points="0,@Full @LinePoints @Full,@Full" />
+                    <polyline class="chart-line" points="@LinePoints" />
+                </svg>
 
-            <polyline class="chart-line" points="@string.Join(' ', _points.Select(p => $"{F(p.X)},{F(p.Y)}"))" />
-            <circle class="chart-end" cx="@F(_points[^1].X)" cy="@F(_points[^1].Y)" r="4" />
-            @Label("chart-value", _points[^1].X - 8, Math.Max(_points[^1].Y - 10, 12), "end", Display.Hashrate(_points[^1].Sample.Hashrate))
+                @foreach (var column in _columns)
+                {
+                    <div class="chart-col @TipSide(column.Point.X)" tabindex="-1" style="left: @P(column.Left)%; width: @P(column.Width)%; --at: @P(column.PointOffsetPercent)%">
+                        <span class="chart-dot" style="top: @P(column.Point.Y)%"></span>
+                        <span class="chart-tip">
+                            <strong>@Display.Hashrate(column.Point.Sample.Hashrate)</strong>
+                            <span>@TimeLabel(column.Point.Sample.Timestamp)</span>
+                            <span>@Counts(column.Point.Sample)</span>
+                        </span>
+                    </div>
+                }
 
-            @foreach (var point in _points)
+                <span class="chart-end" style="left: @P(_points[^1].X)%; top: @P(_points[^1].Y)%"></span>
+                <span class="chart-value @(_points[^1].Y < ValueLabelRoom ? "below" : null)" style="top: @P(_points[^1].Y)%">@Display.Hashrate(_points[^1].Sample.Hashrate)</span>
+
+                @foreach (var (marker, along) in _plotted)
+                {
+                    <div class="chart-marker @KindClass(marker.Kind) @TipSide(along * Full)" tabindex="0" style="left: @P(along * Full)%">
+                        @if (marker.Href is null)
+                        {
+                            <span class="chart-marker-badge"><Icon Kind="KindIcon(marker.Kind)" /></span>
+                        }
+                        else
+                        {
+                            <a class="chart-marker-badge" href="@marker.Href" aria-label="@marker.Label"><Icon Kind="KindIcon(marker.Kind)" /></a>
+                        }
+                        <span class="chart-tip">
+                            <strong>@marker.Label</strong>
+                            <span>@TimeLabel(marker.At)</span>
+                        </span>
+                    </div>
+                }
+            </div>
+            <div class="chart-x" aria-hidden="true">
+                @for (var tick = 0; tick < TickCount; tick++)
+                {
+                    var along = (double)tick / (TickCount - 1);
+                    var at = _start + ((_end - _start) * along);
+                    <span class="chart-tick @TickClass(tick)" style="left: @P(along * Full)%">
+                        @at.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)
+                        @if (ShowsDate(tick))
+                        {
+                            <small>@at.UtcDateTime.ToString("d MMM", CultureInfo.InvariantCulture)</small>
+                        }
+                    </span>
+                }
+            </div>
+        </div>
+
+        <ul class="chart-legend">
+            <li><span class="chart-key-line" aria-hidden="true"></span>Hashrate, averaging @Display.Hashrate(Samples.Average(s => s.Hashrate))</li>
+            @if (BestShareMarker is { } best)
             {
-                <circle class="chart-hit" cx="@F(point.X)" cy="@F(point.Y)" r="8">
-                    <title>@TimeLabel(point): @Display.Hashrate(point.Sample.Hashrate)@(ShowMiners ? $", {point.Sample.Miners} miners" : string.Empty)</title>
-                </circle>
+                <li class="chart-key-best">
+                    <Icon Kind="IconKind.Best" />@best.Label, @TimeLabel(best.At)@(IsPlotted(best) ? null : " (before this chart)")
+                </li>
             }
-        </svg>
+            @if (BlocksPlotted > 0)
+            {
+                <li class="chart-key-block"><Icon Kind="IconKind.Block" />@Plural(BlocksPlotted, "block") found</li>
+            }
+            <li class="chart-legend-note">Times are UTC</li>
+        </ul>
+
         <details>
             <summary>Show as table</summary>
             <div class="table-scroll">
@@ -37,7 +103,7 @@ else
                         @foreach (var point in _points.Reverse())
                         {
                             <tr>
-                                <td>@TimeLabel(point)</td>
+                                <td>@TimeLabel(point.Sample.Timestamp)</td>
                                 <td class="num">@Display.Hashrate(point.Sample.Hashrate)</td>
                                 @if (ShowMiners)
                                 {
@@ -54,13 +120,23 @@ else
 }
 
 @code {
-    private const double ViewWidth = 720;
-    private const double ViewHeight = 220;
-    private static readonly ChartArea Area = new(Left: 84, Top: 12, Width: 620, Height: 176);
-    private static readonly double[] GridFractions = [0, 0.5, 1];
+    // The plot is laid out in percentages of its own width and height, whatever size the page makes it.
+    private const double Full = 100;
+    private const double Half = Full / 2;
+
+    // How near the top the newest reading can sit before its label no longer fits above it.
+    private const double ValueLabelRoom = 14;
+    private const int TickCount = 5;
+
+    private static readonly ChartArea Area = new(Left: 0, Top: 0, Width: Full, Height: Full);
+    private static readonly double[] GridFractions = [0, 0.25, 0.5, 0.75, 1];
 
     private IReadOnlyList<ChartPoint> _points = [];
+    private IReadOnlyList<ChartColumn> _columns = [];
+    private IReadOnlyList<(ChartMarker Marker, double Along)> _plotted = [];
     private double _axisMaximum = 1;
+    private DateTimeOffset _start;
+    private DateTimeOffset _end;
 
     [Parameter, EditorRequired]
     public IReadOnlyList<PoolHistorySample> Samples { get; set; } = [];
@@ -73,18 +149,87 @@ else
     [Parameter]
     public bool ShowMiners { get; set; } = true;
 
+    /// <summary>Moments to point out. Those outside the time the chart covers are not drawn.</summary>
+    [Parameter]
+    public IReadOnlyList<ChartMarker> Markers { get; set; } = [];
+
+    private string LinePoints => string.Join(' ', _points.Select(p => $"{P(p.X)},{P(p.Y)}"));
+
+    private ChartMarker? BestShareMarker => Markers.FirstOrDefault(m => m.Kind == ChartMarkerKind.BestShare);
+
+    private int BlocksPlotted => _plotted.Count(p => p.Marker.Kind == ChartMarkerKind.Block);
+
     protected override void OnParametersSet()
     {
         _axisMaximum = ChartGeometry.NiceMaximum(Samples.Count == 0 ? 0 : Samples.Max(s => s.Hashrate));
         _points = ChartGeometry.Plot(Samples, Area, _axisMaximum);
+        _columns = ChartGeometry.Columns(_points, Area);
+        if (Samples.Count == 0)
+        {
+            _plotted = [];
+            return;
+        }
+
+        _start = Samples[0].Timestamp;
+        _end = Samples[^1].Timestamp;
+        _plotted =
+        [
+            .. Markers
+                .Select(marker => (Marker: marker, Along: ChartGeometry.Along(marker.At, _start, _end)))
+                .Where(placed => placed.Along is not null)
+                .Select(placed => (placed.Marker, placed.Along!.Value)),
+        ];
     }
 
-    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string P(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 
-    /// <summary>Emits an SVG text element. Razor reserves the &lt;text&gt; tag, so it cannot be written inline.</summary>
-    private static MarkupString Label(string cssClass, double x, double y, string anchor, string content) =>
-        new($"<text class=\"{cssClass}\" x=\"{F(x)}\" y=\"{F(y)}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+    private static string TimeLabel(DateTimeOffset moment) => moment.UtcDateTime.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
 
-    private static string TimeLabel(ChartPoint point) =>
-        point.Sample.Timestamp.UtcDateTime.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+    /// <summary>A tip opens towards the middle of the chart, so one near an edge is not cut off by it.</summary>
+    private static string? TipSide(double x) => x > Half ? "tip-left" : null;
+
+    private static string KindClass(ChartMarkerKind kind) => kind == ChartMarkerKind.Block ? "chart-marker-block" : "chart-marker-best";
+
+    private static IconKind KindIcon(ChartMarkerKind kind) => kind == ChartMarkerKind.Block ? IconKind.Block : IconKind.Best;
+
+    /// <summary>The ends keep their own alignment so they stay inside the chart; every other label is hidden on a narrow screen.</summary>
+    private static string? TickClass(int tick) => tick switch
+    {
+        0 => "first",
+        TickCount - 1 => "last",
+        _ when tick % 2 == 1 => "minor",
+        _ => null,
+    };
+
+    private string AxisLabel(double fraction) => fraction == 0 ? "0" : Display.Hashrate(_axisMaximum * fraction);
+
+    private string Counts(PoolHistorySample sample) =>
+        ShowMiners ? $"{Plural(sample.Miners, "miner")}, {Plural(sample.Workers, "worker")}" : Plural(sample.Workers, "worker");
+
+    private static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    private bool IsPlotted(ChartMarker marker) => _plotted.Any(p => ReferenceEquals(p.Marker, marker));
+
+    /// <summary>
+    /// The date is given under the first label, and again wherever the day has changed since the label
+    /// before it that is always shown.
+    /// </summary>
+    private bool ShowsDate(int tick)
+    {
+        const int AlwaysShownEvery = 2;
+        if (tick == 0)
+        {
+            return true;
+        }
+
+        if (tick % AlwaysShownEvery != 0)
+        {
+            return false;
+        }
+
+        var span = _end - _start;
+        var here = _start + (span * ((double)tick / (TickCount - 1)));
+        var before = _start + (span * ((double)(tick - AlwaysShownEvery) / (TickCount - 1)));
+        return here.UtcDateTime.Date != before.UtcDateTime.Date;
+    }
 }
