@@ -116,7 +116,7 @@ public sealed class HandlerTests
     }
 
     [Fact]
-    public async Task GIVEN_SuggestDifficulty_WHEN_ValueIsValid_THEN_DifficultyIsAppliedAndSentAfterReply()
+    public async Task GIVEN_SuggestDifficulty_WHEN_ValueIsValid_THEN_DifficultyIsAppliedAndDeliveredAfterReply()
     {
         var session = StratumTestKit.Session();
         var handler = new SuggestDifficultyHandler(_workSender, _time);
@@ -125,7 +125,7 @@ public sealed class HandlerTests
         await reply.FollowUp!(CancellationToken.None);
 
         Assert.Equal(4096, session.VarDiff.Difficulty);
-        await _workSender.Received(1).SendDifficultyAsync(session, Arg.Any<CancellationToken>());
+        await _workSender.Received(1).SendDifficultyChangeAsync(session, Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -158,11 +158,7 @@ public sealed class HandlerTests
 
         await reply.FollowUp!(CancellationToken.None);
 
-        Received.InOrder(() =>
-        {
-            _workSender.SendDifficultyAsync(session, Arg.Any<CancellationToken>());
-            _workSender.SendJobAsync(session, Arg.Any<CancellationToken>());
-        });
+        await _workSender.Received(1).SendJobAsync(session, Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -261,7 +257,7 @@ public sealed class HandlerTests
                 s.PoolName == "solo" && s.Worker.WorkerName == "rig1" && s.JobId == "a1"
                 && s.Extranonce1 == session.Extranonce1 && s.Extranonce2Hex == "0000000000000001"
                 && s.TimeHex == "65000000" && s.NonceHex == "deadbeef" && s.VersionBitsHex == "00004000"
-                && s.VersionMask == 0x1fffe000 && s.Difficulty == 1024 && s.EarlierDifficulties.Count == 0),
+                && s.VersionMask == 0x1fffe000 && s.Difficulty == 1024),
             Arg.Any<CancellationToken>());
     }
 
@@ -306,23 +302,6 @@ public sealed class HandlerTests
     }
 
     [Fact]
-    public async Task GIVEN_Submit_WHEN_ShareIsForACopyOfAJobSentAgain_THEN_ItIsCheckedAgainstTheJobThatWasCopied()
-    {
-        var session = StratumTestKit.AuthorizedSession(_connection);
-        var job = HandlerTestData.Job(session.Pool);
-        await session.Jobs.SendAsync(job, CancellationToken.None);
-        await session.Jobs.SendAsync(job, CancellationToken.None);
-        ProcessorReturns(ShareOutcome.Accepted);
-        var request = StratumTestKit.Request(
-            "mining.submit", "bc1qmineraddress000.rig1", "a1r1", "0000000000000001", "65000000", "deadbeef");
-
-        var reply = await Submit().HandleAsync(session, request, CancellationToken.None);
-
-        Assert.Equal(true, reply.Result);
-        await _processor.Received(1).ProcessAsync(Arg.Is<ShareSubmission>(s => s.JobId == "a1" && s.JobWasSent), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task GIVEN_Submit_WHEN_JobWasNeverSentOnThisConnection_THEN_SubmissionIsMarkedAndRejectionIsLogged()
     {
         var session = StratumTestKit.AuthorizedSession(_connection);
@@ -335,7 +314,7 @@ public sealed class HandlerTests
         Assert.Equal(LogLevel.Information, logged.GetArguments()[0]);
         Assert.Equal(
             "Share rejected as StaleJob from bc1qmineraddress000.rig1 on pool solo: job a1 (sent on this connection: False), "
-            + "share difficulty 2000, required 1024, previously none",
+            + "share difficulty 2000, the job's difficulty 1024, the miner's now 1024",
             logged.GetArguments()[2]!.ToString());
     }
 
@@ -352,9 +331,10 @@ public sealed class HandlerTests
     }
 
     [Fact]
-    public async Task GIVEN_Submit_WHEN_ShareRateTriggersRetarget_THEN_NewDifficultyAndJobFollowReply()
+    public async Task GIVEN_Submit_WHEN_ShareRateTriggersRetarget_THEN_TheChangeIsDeliveredAfterTheReply()
     {
         var session = StratumTestKit.AuthorizedSession(_connection);
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool), CancellationToken.None);
         ProcessorReturns(ShareOutcome.Accepted);
         _time.Advance(TimeSpan.FromSeconds(60));
         var handler = Submit();
@@ -363,13 +343,69 @@ public sealed class HandlerTests
         var reply = await handler.HandleAsync(session, SubmitRequest(), CancellationToken.None);
         await reply.FollowUp!(CancellationToken.None);
 
+        // Not the job the miner has: sent that again, it would repeat work it has already been paid for.
         Assert.True(session.VarDiff.Difficulty < 1024);
-        Assert.Equal([1024], session.VarDiff.EarlierDifficulties(_time.GetUtcNow()));
-        Received.InOrder(() =>
+        await _workSender.Received(1).SendDifficultyChangeAsync(session, Arg.Any<CancellationToken>());
+        await _workSender.DidNotReceiveWithAnyArgs().SendJobAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task GIVEN_Submit_WHEN_DifficultyChangedAfterTheJobWasSent_THEN_ShareIsJudgedByTheDifficultyOfItsOwnJob()
+    {
+        var session = StratumTestKit.AuthorizedSession(_connection);
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool, "a1", 1), CancellationToken.None);
+        session.VarDiff.SetDifficulty(4096, _time.GetUtcNow());
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool, "a2", 1), CancellationToken.None);
+        ProcessorReturns(ShareOutcome.Accepted);
+
+        await Submit().HandleAsync(session, SubmitRequest(), CancellationToken.None);
+
+        await _processor.Received(1).ProcessAsync(
+            Arg.Is<ShareSubmission>(s => s.JobId == "a1" && s.JobWasSent && s.Difficulty == 1024), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GIVEN_Submit_WHEN_LateSharesArriveForAJobSentUnderAnEarlierDifficulty_THEN_TheyAreAcceptedButDoNotMoveTheDifficulty()
+    {
+        var session = StratumTestKit.AuthorizedSession(_connection);
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool, "a1", 1), CancellationToken.None);
+        session.VarDiff.SetDifficulty(4096, _time.GetUtcNow());
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool, "a2", 1), CancellationToken.None);
+        ProcessorReturns(ShareOutcome.Accepted);
+        var handler = Submit();
+
+        // A flood of these at the present difficulty would raise it at once. They are for the earlier job,
+        // so they say nothing about how fast shares arrive now.
+        for (var i = 0; i < 100; i++)
         {
-            _workSender.SendDifficultyAsync(session, Arg.Any<CancellationToken>());
-            _workSender.SendJobAsync(session, Arg.Any<CancellationToken>());
-        });
+            var reply = await handler.HandleAsync(session, SubmitRequest(), CancellationToken.None);
+            Assert.Equal(true, reply.Result);
+            Assert.Null(reply.FollowUp);
+        }
+
+        Assert.Equal(4096, session.VarDiff.Difficulty);
+        Assert.Equal(100, session.ToInfo().Accepted);
+    }
+
+    [Fact]
+    public async Task GIVEN_Submit_WHEN_SharesFloodInAtThePresentDifficulty_THEN_ItIsRaisedAndDeliveredWithAJob()
+    {
+        var session = StratumTestKit.AuthorizedSession(_connection);
+        await session.Jobs.SendAsync(HandlerTestData.Job(session.Pool), CancellationToken.None);
+        ProcessorReturns(ShareOutcome.Accepted);
+        var handler = Submit();
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        StratumReply reply = StratumReply.Ok();
+        for (var i = 0; i < 24; i++)
+        {
+            reply = await handler.HandleAsync(session, SubmitRequest(), CancellationToken.None);
+        }
+
+        await reply.FollowUp!(CancellationToken.None);
+
+        Assert.Equal(4096, session.VarDiff.Difficulty);
+        await _workSender.Received(1).SendDifficultyChangeAsync(session, Arg.Any<CancellationToken>());
     }
 
     [Fact]

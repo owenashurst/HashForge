@@ -27,12 +27,11 @@ public sealed class VarDiffControllerTests
     }
 
     [Fact]
-    public void GIVEN_Difficulty_WHEN_NewlyCreated_THEN_IsInitialDifficultyWithNoPrevious()
+    public void GIVEN_Difficulty_WHEN_NewlyCreated_THEN_IsInitialDifficulty()
     {
         var controller = Controller();
 
         Assert.Equal(1000, controller.Difficulty);
-        Assert.Empty(controller.EarlierDifficulties(Start));
     }
 
     [Fact]
@@ -56,7 +55,7 @@ public sealed class VarDiffControllerTests
     }
 
     [Fact]
-    public void GIVEN_TryRetarget_WHEN_SharesArriveTwiceAsFast_THEN_DifficultyDoublesAndPreviousIsKept()
+    public void GIVEN_TryRetarget_WHEN_SharesArriveTwiceAsFast_THEN_DifficultyDoubles()
     {
         var controller = Controller();
         Record(controller, 23);
@@ -66,7 +65,6 @@ public sealed class VarDiffControllerTests
 
         Assert.Equal(1000 * 23 / 12d, retargeted!.Value, precision: 6);
         Assert.Equal(retargeted, controller.Difficulty);
-        Assert.Equal([1000], controller.EarlierDifficulties(Start.AddSeconds(60)));
     }
 
     [Fact]
@@ -93,7 +91,6 @@ public sealed class VarDiffControllerTests
 
         Assert.Null(controller.TryRetarget(Start.AddSeconds(60)));
         Assert.Equal(1000, controller.Difficulty);
-        Assert.Empty(controller.EarlierDifficulties(Start.AddSeconds(60)));
     }
 
     [Fact]
@@ -169,58 +166,15 @@ public sealed class VarDiffControllerTests
 
         Assert.Equal(expected, applied);
         Assert.Equal(expected, controller.Difficulty);
-        Assert.Equal([1000], controller.EarlierDifficulties(Start));
     }
 
     [Fact]
-    public void GIVEN_SetDifficulty_WHEN_ValueIsUnchanged_THEN_NoEarlierDifficultyIsRemembered()
+    public void GIVEN_SetDifficulty_WHEN_ValueIsUnchanged_THEN_DifficultyStaysAsItWas()
     {
         var controller = Controller();
 
-        controller.SetDifficulty(1000, Start);
-
-        Assert.Empty(controller.EarlierDifficulties(Start));
+        Assert.Equal(1000, controller.SetDifficulty(1000, Start));
+        Assert.Equal(1000, controller.Difficulty);
     }
 
-    [Fact]
-    public void GIVEN_EarlierDifficulties_WHEN_DifficultyClimbsSeveralTimesInQuickSuccession_THEN_AllOfThemAreHonouredNewestFirst()
-    {
-        var controller = Controller(o => o.MaxDifficulty = 1_000_000);
-        for (var second = 1; second <= 3; second++)
-        {
-            Record(controller, 24);
-            controller.TryRetarget(Start.AddSeconds(second));
-        }
-
-        Assert.Equal(64_000, controller.Difficulty);
-        Assert.Equal([16_000, 4000, 1000], controller.EarlierDifficulties(Start.AddSeconds(4)));
-    }
-
-    [Fact]
-    public void GIVEN_EarlierDifficulties_WHEN_HalfAMinuteHasPassed_THEN_OnlyTheOneBeforeTheLatestChangeIsHonoured()
-    {
-        var controller = Controller(o => o.MaxDifficulty = 1_000_000);
-        for (var second = 1; second <= 3; second++)
-        {
-            Record(controller, 24);
-            controller.TryRetarget(Start.AddSeconds(second));
-        }
-
-        Assert.Equal([16_000, 4000], controller.EarlierDifficulties(Start.AddSeconds(32)));
-        Assert.Equal([16_000], controller.EarlierDifficulties(Start.AddSeconds(34)));
-        Assert.Equal([16_000], controller.EarlierDifficulties(Start.AddHours(1)));
-    }
-
-    [Fact]
-    public void GIVEN_EarlierDifficulties_WHEN_MoreChangesThanAreKept_THEN_TheOldestAreForgotten()
-    {
-        var controller = Controller(o => { o.MinDifficulty = 1; o.MaxDifficulty = 1e12; });
-        for (var i = 1; i <= 10; i++)
-        {
-            controller.SetDifficulty(1000 + i, Start);
-        }
-
-        Assert.Equal(8, controller.EarlierDifficulties(Start).Count);
-        Assert.Equal(1009, controller.EarlierDifficulties(Start)[0]);
-    }
 }

@@ -11,8 +11,7 @@ public sealed class StratumSession : IAsyncDisposable
         MinerChannel channel,
         byte[] extranonce1,
         VarDiffController varDiff,
-        DateTimeOffset connectedAt,
-        TimeProvider timeProvider)
+        DateTimeOffset connectedAt)
     {
         ArgumentNullException.ThrowIfNull(extranonce1);
         Pool = pool;
@@ -21,7 +20,7 @@ public sealed class StratumSession : IAsyncDisposable
         VarDiff = varDiff;
         ConnectedAt = connectedAt;
         Id = Convert.ToHexStringLower(extranonce1);
-        Jobs = new JobDelivery(channel, timeProvider);
+        Jobs = new JobDelivery(channel, varDiff);
     }
 
     public string Id { get; }

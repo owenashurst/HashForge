@@ -4,9 +4,9 @@ namespace HashForge.Mining.Shares;
 
 /// <summary>A share exactly as a miner submitted it, plus what the pool knows about that miner's session.</summary>
 /// <param name="VersionMask">The version-rolling mask negotiated with the miner (zero when not negotiated).</param>
-/// <param name="EarlierDifficulties">
-/// The difficulties in force shortly before the current one, newest first. Work issued under them may
-/// still be on its way, so it is honoured at the difficulty it was mined for.
+/// <param name="Difficulty">
+/// The difficulty the share's job was sent under on the miner's connection. It is the one the share is
+/// judged by and earns, whatever the miner's difficulty has since become.
 /// </param>
 public sealed record ShareSubmission(
     string PoolName,
@@ -18,8 +18,7 @@ public sealed record ShareSubmission(
     string NonceHex,
     string? VersionBitsHex,
     uint VersionMask,
-    double Difficulty,
-    IReadOnlyList<double> EarlierDifficulties)
+    double Difficulty)
 {
     /// <summary>
     /// False when the job was never sent on the miner's current connection, such as work carried over a

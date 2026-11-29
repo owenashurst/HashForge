@@ -62,6 +62,15 @@ public sealed class JobManager(IJobFactory factory, IPayoutPlanSource planSource
         }
     }
 
+    public async Task<MiningJob?> CreateFreshJobAsync(PoolDefinition pool, string minerAddress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+
+        return _state is { } state
+            ? await CreateAsync(pool, state, minerAddress).WaitAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
     /// <summary>
     /// Only jobs built on the current chain tip are returned. The tip is checked here, at the moment of use,
     /// so a job that finished building just after a new block arrived can never be treated as valid.

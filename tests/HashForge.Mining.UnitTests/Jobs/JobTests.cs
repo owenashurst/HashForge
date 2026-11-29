@@ -408,4 +408,67 @@ public sealed class JobTests
         Assert.Equal(3, identities.Select(identity => identity.CoinbaseVariant).Distinct().Count());
         Assert.All(identities, identity => Assert.Equal(identity.Id, identity.CoinbaseVariant.ToString("x")));
     }
+
+    [Fact]
+    public async Task GIVEN_CreateFreshJobAsync_WHEN_NoTemplatePublished_THEN_ReturnsNull()
+    {
+        var manager = new JobManager(_factoryStub, _weights);
+
+        Assert.Null(await manager.CreateFreshJobAsync(_shared, "a", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GIVEN_CreateFreshJobAsync_WHEN_Called_THEN_EachJobIsNewOnTheCurrentTemplateAndCanBeFound()
+    {
+        var manager = new JobManager(_factoryStub, _weights);
+        manager.Publish(TestData.Template());
+        var current = await manager.GetCurrentJobAsync(_shared, "a", CancellationToken.None);
+
+        var first = await manager.CreateFreshJobAsync(_shared, "a", CancellationToken.None);
+        var second = await manager.CreateFreshJobAsync(_shared, "a", CancellationToken.None);
+
+        Assert.Equal(3, new[] { current!.Id, first!.Id, second!.Id }.Distinct().Count());
+        Assert.Equal(current.TemplateSequence, first.TemplateSequence);
+        Assert.Same(first, manager.Find(first.Id));
+        Assert.Same(second, manager.Find(second.Id));
+    }
+
+    [Fact]
+    public async Task GIVEN_CreateFreshJobAsync_WHEN_Called_THEN_TheJobOtherMinersShareIsLeftAsItIs()
+    {
+        var manager = new JobManager(_factoryStub, _weights);
+        manager.Publish(TestData.Template());
+        var current = await manager.GetCurrentJobAsync(_shared, "a", CancellationToken.None);
+
+        await manager.CreateFreshJobAsync(_shared, "a", CancellationToken.None);
+
+        Assert.Same(current, await manager.GetCurrentJobAsync(_shared, "b", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GIVEN_CreateFreshJobAsync_WHEN_ChainTipChanges_THEN_TheJobBecomesStale()
+    {
+        var manager = new JobManager(_factoryStub, _weights);
+        manager.Publish(TestData.Template());
+        var fresh = await manager.CreateFreshJobAsync(_shared, "a", CancellationToken.None);
+
+        manager.Publish(TestData.Template(previousBlockHash: new string('9', 64)));
+
+        Assert.Null(manager.Find(fresh!.Id));
+    }
+
+    [Fact]
+    public async Task GIVEN_CreateFreshJobAsync_WHEN_BuiltByTheRealFactory_THEN_TheSameWorkCannotGiveTheHashItGivesOnTheSharedJob()
+    {
+        var manager = new JobManager(Factory(), _weights);
+        manager.Publish(TestData.Template());
+        var shared = await manager.GetCurrentJobAsync(_shared, TestData.MinerAddress, CancellationToken.None);
+
+        var fresh = await manager.CreateFreshJobAsync(_shared, TestData.MinerAddress, CancellationToken.None);
+
+        // Same template, same payouts, same extranonce: only the job's own number in the coinbase differs.
+        byte[] extranonce = [.. TestData.Extranonce1, 0, 0, 0, 0, 0, 0, 0, 0];
+        Assert.Equal(shared!.Payouts, fresh!.Payouts);
+        Assert.NotEqual(shared.Coinbase.ComputeTransactionId(extranonce), fresh.Coinbase.ComputeTransactionId(extranonce));
+    }
 }

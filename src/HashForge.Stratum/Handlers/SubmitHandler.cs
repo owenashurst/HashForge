@@ -1,4 +1,3 @@
-using System.Globalization;
 using HashForge.Domain;
 using HashForge.Mining.Shares;
 using HashForge.Stratum.Protocol;
@@ -33,7 +32,11 @@ public sealed partial class SubmitHandler(
             return StratumReply.Fail(StratumError.Unauthorized);
         }
 
-        var jobId = session.Jobs.Resolve(request.GetString(JobIdIndex) ?? string.Empty);
+        var jobId = request.GetString(JobIdIndex) ?? string.Empty;
+
+        // A share is judged by the difficulty its own job went out under, not by whatever the miner's
+        // difficulty has since become. A job never sent here has none; it is turned away as stale.
+        var jobDifficulty = session.Jobs.DifficultyFor(jobId);
         var submission = new ShareSubmission(
             session.Pool.Name,
             worker,
@@ -44,35 +47,34 @@ public sealed partial class SubmitHandler(
             request.GetString(NonceIndex) ?? string.Empty,
             request.GetString(VersionBitsIndex),
             session.VersionMask,
-            session.VarDiff.Difficulty,
-            session.VarDiff.EarlierDifficulties(timeProvider.GetUtcNow()))
+            jobDifficulty ?? session.VarDiff.Difficulty)
         {
-            JobWasSent = session.Jobs.HasSent(jobId),
+            JobWasSent = jobDifficulty is not null,
         };
 
         var result = await shareProcessor.ProcessAsync(submission, cancellationToken).ConfigureAwait(false);
         session.Shares.Count(result.IsAccepted);
         if (!result.IsAccepted)
         {
-            LogRejection(username, submission, result);
+            LogRejection(username, submission, result, session.VarDiff.Difficulty);
             return StratumReply.Fail(ToError(result.Outcome));
+        }
+
+        // Late shares from a job sent under an earlier difficulty are good, but say nothing about how fast
+        // shares arrive at the present one, so they are left out of the count that sets the difficulty.
+        if (jobDifficulty != session.VarDiff.Difficulty)
+        {
+            return StratumReply.Ok();
         }
 
         session.VarDiff.RecordShare();
         return session.VarDiff.TryRetarget(timeProvider.GetUtcNow()) is null
             ? StratumReply.Ok()
-            : StratumReply.Ok(followUp: ct => SendNewDifficultyAsync(session, ct));
-    }
-
-    /// <summary>A new difficulty only takes effect with the next job, so one is sent straight away.</summary>
-    private async Task SendNewDifficultyAsync(StratumSession session, CancellationToken cancellationToken)
-    {
-        await workSender.SendDifficultyAsync(session, cancellationToken).ConfigureAwait(false);
-        await workSender.SendJobAsync(session, cancellationToken).ConfigureAwait(false);
+            : StratumReply.Ok(followUp: ct => workSender.SendDifficultyChangeAsync(session, ct));
     }
 
     /// <summary>Every rejection is logged with what was needed to accept it, so it can be explained afterwards.</summary>
-    private void LogRejection(string username, ShareSubmission submission, ShareResult result)
+    private void LogRejection(string username, ShareSubmission submission, ShareResult result, double currentDifficulty)
     {
         if (!logger.IsEnabled(LogLevel.Information))
         {
@@ -81,9 +83,6 @@ public sealed partial class SubmitHandler(
 
         var worker = LogText.Clean(username);
         var jobId = LogText.Clean(submission.JobId);
-        var previous = submission.EarlierDifficulties.Count == 0
-            ? "none"
-            : string.Join(", ", submission.EarlierDifficulties.Select(d => d.ToString(CultureInfo.InvariantCulture)));
         LogShareRejected(
             result.Outcome,
             worker,
@@ -92,7 +91,7 @@ public sealed partial class SubmitHandler(
             submission.JobWasSent,
             result.ActualDifficulty,
             submission.Difficulty,
-            previous);
+            currentDifficulty);
     }
 
     private static StratumError ToError(ShareOutcome outcome) => outcome switch
@@ -106,7 +105,7 @@ public sealed partial class SubmitHandler(
     [LoggerMessage(
         Level = LogLevel.Information,
         Message = "Share rejected as {Outcome} from {Worker} on pool {Pool}: job {JobId} (sent on this connection: {JobWasSent}), "
-            + "share difficulty {ShareDifficulty}, required {RequiredDifficulty}, previously {PreviousDifficulty}")]
+            + "share difficulty {ShareDifficulty}, the job's difficulty {JobDifficulty}, the miner's now {CurrentDifficulty}")]
     private partial void LogShareRejected(
         ShareOutcome outcome,
         string worker,
@@ -114,6 +113,6 @@ public sealed partial class SubmitHandler(
         string jobId,
         bool jobWasSent,
         double shareDifficulty,
-        double requiredDifficulty,
-        string previousDifficulty);
+        double jobDifficulty,
+        double currentDifficulty);
 }

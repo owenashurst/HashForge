@@ -20,14 +20,7 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
     /// </summary>
     private const double ChanceDeviations = 3;
 
-    /// <summary>How many earlier difficulties are remembered; a fast miner climbs through several within a second.</summary>
-    private const int MaxEarlierDifficulties = 8;
-
-    /// <summary>How long work issued under an earlier difficulty is still accepted. A miner can be several seconds behind.</summary>
-    private static readonly TimeSpan InFlightGrace = TimeSpan.FromSeconds(30);
-
     private readonly Lock _gate = new();
-    private readonly List<(double Difficulty, DateTimeOffset ReplacedAt)> _earlier = [];
     private DateTimeOffset _windowStart = startedAt;
     private int _sharesInWindow;
     private double _difficulty = options.InitialDifficulty;
@@ -40,19 +33,6 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
             {
                 return _difficulty;
             }
-        }
-    }
-
-    /// <summary>
-    /// The difficulties work may still arrive for, newest first: the one before the latest change, however
-    /// long ago that was, and any replaced within the last half minute. A fast miner is moved up several
-    /// times as it connects, and shares from two or three changes back are still on their way.
-    /// </summary>
-    public IReadOnlyList<double> EarlierDifficulties(DateTimeOffset now)
-    {
-        lock (_gate)
-        {
-            return [.. _earlier.Where((earlier, index) => index == 0 || now - earlier.ReplacedAt <= InFlightGrace).Select(e => e.Difficulty)];
         }
     }
 
@@ -112,17 +92,7 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
 
     private void Apply(double difficulty, DateTimeOffset now)
     {
-        if (difficulty != _difficulty)
-        {
-            _earlier.Insert(0, (_difficulty, now));
-            if (_earlier.Count > MaxEarlierDifficulties)
-            {
-                _earlier.RemoveAt(MaxEarlierDifficulties);
-            }
-
-            _difficulty = difficulty;
-        }
-
+        _difficulty = difficulty;
         StartWindow(now);
     }
 

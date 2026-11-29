@@ -50,7 +50,13 @@ internal sealed class FakeConnection : IStratumConnection
     public Task WriteAsync(ReadOnlyMemory<byte> encodedLine, CancellationToken cancellationToken)
     {
         EncodedLines.Add(encodedLine);
-        return WriteLineAsync(Encoding.UTF8.GetString(encodedLine.Span).TrimEnd('\n'), cancellationToken);
+        // One write can carry several lines, as when a difficulty goes out with a job.
+        foreach (var line in Encoding.UTF8.GetString(encodedLine.Span).TrimEnd('\n').Split('\n'))
+        {
+            WriteLineAsync(line, cancellationToken);
+        }
+
+        return Task.CompletedTask;
     }
 
     public ValueTask DisposeAsync()
@@ -83,8 +89,7 @@ internal static class StratumTestKit
             new MinerChannel(connection ?? new FakeConnection(), TimeSpan.FromSeconds(30)),
             extranonce1 ?? Extranonce1,
             new VarDiffController(Options().Value, Now),
-            Now,
-            TimeProvider.System);
+            Now);
 
     /// <summary>A session that has subscribed and authorised "bc1qmineraddress000.rig1".</summary>
     public static StratumSession AuthorizedSession(FakeConnection? connection = null, PoolDefinition? pool = null)

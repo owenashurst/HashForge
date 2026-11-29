@@ -83,7 +83,6 @@ internal static class TestData
         MiningJob job,
         uint nonce = 0,
         double difficulty = 1e-7,
-        IReadOnlyList<double>? earlierDifficulties = null,
         string extranonce2Hex = "0000000000000001",
         string? timeHex = null,
         string? versionBitsHex = null,
@@ -99,8 +98,7 @@ internal static class TestData
             nonce.ToString("x8"),
             versionBitsHex,
             versionMask,
-            difficulty,
-            earlierDifficulties ?? []);
+            difficulty);
 
     public static FoundBlock Block(string poolName = "pplns", PayoutScheme scheme = PayoutScheme.Pplns, WorkerIdentity? worker = null, bool accepted = true) =>
         new(poolName, scheme, 850_000, "00ab", worker ?? Worker, 312_500_000, [new PayoutEntry(MinerAddress, 312_500_000)], 42, Now, accepted, accepted ? null : "high-hash") { MinersPaid = 1 };

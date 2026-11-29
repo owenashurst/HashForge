@@ -1,8 +1,6 @@
 using System.Text.Json;
 using HashForge.Mining.Jobs;
-using HashForge.Mining.Shares;
 using HashForge.Stratum.Sessions;
-using Microsoft.Extensions.Time.Testing;
 
 namespace HashForge.Stratum.UnitTests.Sessions;
 
@@ -11,29 +9,35 @@ public sealed class JobDeliveryTests
     private const string TipA = "000000000000000000000000000000000000000000000000000000000000000a";
     private const string TipB = "000000000000000000000000000000000000000000000000000000000000000b";
 
-    /// <summary>The block time of every job these tests build.</summary>
-    private const uint TemplateTime = 1_700_000_000;
-
     private readonly FakeConnection _connection = new();
-    private readonly FakeTimeProvider _time = new(DateTimeOffset.FromUnixTimeSeconds(TemplateTime + 20));
+    private readonly VarDiffController _varDiff = NewVarDiff();
     private readonly JobDelivery _delivery;
 
-    public JobDeliveryTests() => _delivery = new JobDelivery(new MinerChannel(_connection, TimeSpan.FromSeconds(30)), _time);
+    public JobDeliveryTests() => _delivery = new JobDelivery(new MinerChannel(_connection, TimeSpan.FromSeconds(30)), _varDiff);
+
+    private static VarDiffController NewVarDiff() =>
+        new(StratumTestKit.Options(o => { o.MinDifficulty = 1; o.MaxDifficulty = 1e12; }).Value, StratumTestKit.Now);
+
+    private void SetDifficulty(double difficulty) => _varDiff.SetDifficulty(difficulty, StratumTestKit.Now);
+
+    /// <summary>Every line the miner was sent, as "difficulty N" or "job ID".</summary>
+    private IEnumerable<string> Wire() => _connection.Sent.Select(line =>
+    {
+        using var document = JsonDocument.Parse(line);
+        var parameters = document.RootElement.GetProperty("params");
+        return document.RootElement.GetProperty("method").GetString() == "mining.notify"
+            ? $"job {parameters[0].GetString()}"
+            : $"difficulty {parameters[0].GetDouble()}";
+    });
 
     private static MiningJob Job(string id, long sequence, string tip) =>
         HandlerTestData.Job(StratumTestKit.Pool(), id, sequence, tip);
 
-    private IEnumerable<(string JobId, bool CleanJobs)> Sent() => _connection.Sent.Select(line =>
+    private IEnumerable<(string JobId, bool CleanJobs)> Sent() => _connection.Sent.Where(line => line.Contains("mining.notify", StringComparison.Ordinal)).Select(line =>
     {
         using var document = JsonDocument.Parse(line);
         var parameters = document.RootElement.GetProperty("params");
         return (parameters[0].GetString()!, parameters[8].GetBoolean());
-    });
-
-    private IEnumerable<uint> SentBlockTimes() => _connection.Sent.Select(line =>
-    {
-        using var document = JsonDocument.Parse(line);
-        return Convert.ToUInt32(document.RootElement.GetProperty("params")[7].GetString()!, 16);
     });
 
     [Fact]
@@ -73,120 +77,54 @@ public sealed class JobDeliveryTests
     }
 
     [Fact]
-    public async Task GIVEN_SendAsync_WHEN_SameJobIsSentAgain_THEN_ItIsResentWithoutCleaning()
+    public async Task GIVEN_SendAsync_WHEN_MinerAlreadyHasTheJob_THEN_ItIsNotSentAgain()
     {
         var job = Job("1", 1, TipA);
 
         await _delivery.SendAsync(job, CancellationToken.None);
         await _delivery.SendAsync(job, CancellationToken.None);
 
-        Assert.Equal([("1", true), ("1r1", false)], Sent());
+        Assert.Equal([("1", true)], Sent());
+        Assert.NotNull(_delivery.DifficultyFor("1"));
     }
 
     [Fact]
-    public async Task GIVEN_SendAsync_WHEN_SameJobIsSentAgain_THEN_TheCopyCarriesTheTimeNowSoItIsNewWork()
+    public async Task GIVEN_SendAsync_WHEN_AFreshJobOnTheSameTemplateFollows_THEN_ItIsSentWithoutCleaning()
     {
-        var job = Job("1", 1, TipA);
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        await _delivery.SendAsync(Job("2", 1, TipA), CancellationToken.None);
 
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        Assert.Equal([TemplateTime, TemplateTime + 20], SentBlockTimes());
+        Assert.Equal([("1", true), ("2", false)], Sent());
     }
 
     [Fact]
-    public async Task GIVEN_SendAsync_WHEN_SameJobIsSentSeveralTimesInOneSecond_THEN_EveryCopyHasALaterTime()
-    {
-        var job = Job("1", 1, TipA);
-
-        for (var i = 0; i < 4; i++)
-        {
-            await _delivery.SendAsync(job, CancellationToken.None);
-        }
-
-        Assert.Equal([TemplateTime, TemplateTime + 20, TemplateTime + 21, TemplateTime + 22], SentBlockTimes());
-    }
-
-    [Fact]
-    public async Task GIVEN_SendAsync_WHEN_ClockIsBehindTheTemplate_THEN_TheCopyStillMovesPastTheFirstOne()
-    {
-        var slowClock = new FakeTimeProvider(DateTimeOffset.FromUnixTimeSeconds(TemplateTime - 5));
-        var delivery = new JobDelivery(new MinerChannel(_connection, TimeSpan.FromSeconds(30)), slowClock);
-        var job = Job("1", 1, TipA);
-
-        await delivery.SendAsync(job, CancellationToken.None);
-        await delivery.SendAsync(job, CancellationToken.None);
-
-        Assert.Equal([TemplateTime, TemplateTime + 1], SentBlockTimes());
-    }
-
-    [Fact]
-    public async Task GIVEN_SendAsync_WHEN_ClockIsFarAheadOfTheTemplate_THEN_TheCopyStaysWithinWhatAShareMayCarry()
-    {
-        _time.SetUtcNow(DateTimeOffset.FromUnixTimeSeconds(TemplateTime + 100_000));
-        var job = Job("1", 1, TipA);
-
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        Assert.Equal([TemplateTime, TemplateTime + ShareTimeLimits.MaxFutureSeconds], SentBlockTimes());
-    }
-
-    [Fact]
-    public async Task GIVEN_SendAsync_WHEN_NewJobFollowsARepeatedOne_THEN_TheNewJobCarriesItsTemplatesOwnTime()
-    {
-        var job = Job("1", 1, TipA);
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        await _delivery.SendAsync(Job("2", 2, TipA), CancellationToken.None);
-
-        Assert.Equal([TemplateTime, TemplateTime + 20, TemplateTime], SentBlockTimes());
-        Assert.Equal([("1", true), ("1r1", false), ("2", false)], Sent());
-    }
-
-    [Fact]
-    public async Task GIVEN_SendAsync_WHEN_OneMinerIsSentAJobAgain_THEN_OtherMinersStillGetTheSharedLine()
-    {
-        var otherConnection = new FakeConnection();
-        var otherDelivery = new JobDelivery(new MinerChannel(otherConnection, TimeSpan.FromSeconds(30)), _time);
-        var job = Job("1", 1, TipA);
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        await otherDelivery.SendAsync(job, CancellationToken.None);
-
-        Assert.Equal(_connection.EncodedLines[0], Assert.Single(otherConnection.EncodedLines));
-    }
-
-    [Fact]
-    public async Task GIVEN_HasSent_WHEN_JobsWereSentOnSameTip_THEN_AllOfThemAreKnownWhateverTheCase()
+    public async Task GIVEN_DifficultyFor_WHEN_JobsWereSentOnSameTip_THEN_AllOfThemAreKnownWhateverTheCase()
     {
         await _delivery.SendAsync(Job("a1", 1, TipA), CancellationToken.None);
         await _delivery.SendAsync(Job("a2", 2, TipA), CancellationToken.None);
 
-        Assert.True(_delivery.HasSent("a1"));
-        Assert.True(_delivery.HasSent("A2"));
-        Assert.False(_delivery.HasSent("a3"));
+        Assert.NotNull(_delivery.DifficultyFor("a1"));
+        Assert.NotNull(_delivery.DifficultyFor("A2"));
+        Assert.Null(_delivery.DifficultyFor("a3"));
     }
 
     [Fact]
-    public async Task GIVEN_HasSent_WHEN_ChainTipChanged_THEN_JobsFromOldTipAreForgotten()
+    public async Task GIVEN_DifficultyFor_WHEN_ChainTipChanged_THEN_JobsFromOldTipAreForgotten()
     {
         await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
         await _delivery.SendAsync(Job("2", 2, TipB), CancellationToken.None);
 
-        Assert.False(_delivery.HasSent("1"));
-        Assert.True(_delivery.HasSent("2"));
+        Assert.Null(_delivery.DifficultyFor("1"));
+        Assert.NotNull(_delivery.DifficultyFor("2"));
     }
 
     [Fact]
-    public async Task GIVEN_HasSent_WHEN_JobWasDroppedAsOutOfDate_THEN_ItIsNotKnown()
+    public async Task GIVEN_DifficultyFor_WHEN_JobWasDroppedAsOutOfDate_THEN_ItIsNotKnown()
     {
         await _delivery.SendAsync(Job("new", 5, TipB), CancellationToken.None);
         await _delivery.SendAsync(Job("old", 4, TipB), CancellationToken.None);
 
-        Assert.False(_delivery.HasSent("old"));
+        Assert.Null(_delivery.DifficultyFor("old"));
     }
 
     [Fact]
@@ -205,7 +143,7 @@ public sealed class JobDeliveryTests
     public async Task GIVEN_SendAsync_WHEN_SameJobGoesToTwoMiners_THEN_BothAreSentTheVerySameEncodedLine()
     {
         var otherConnection = new FakeConnection();
-        var otherDelivery = new JobDelivery(new MinerChannel(otherConnection, TimeSpan.FromSeconds(30)), _time);
+        var otherDelivery = new JobDelivery(new MinerChannel(otherConnection, TimeSpan.FromSeconds(30)), NewVarDiff());
         var job = Job("1", 1, TipA);
 
         await _delivery.SendAsync(job, CancellationToken.None);
@@ -219,7 +157,7 @@ public sealed class JobDeliveryTests
     public async Task GIVEN_SendAsync_WHEN_OneMinerHasSeenTheTipAndAnotherHasNot_THEN_EachGetsTheRightCleanFlag()
     {
         var newcomer = new FakeConnection();
-        var newcomerDelivery = new JobDelivery(new MinerChannel(newcomer, TimeSpan.FromSeconds(30)), _time);
+        var newcomerDelivery = new JobDelivery(new MinerChannel(newcomer, TimeSpan.FromSeconds(30)), NewVarDiff());
         await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
         var refreshed = Job("2", 2, TipA);
 
@@ -227,54 +165,114 @@ public sealed class JobDeliveryTests
         await newcomerDelivery.SendAsync(refreshed, CancellationToken.None);
 
         Assert.Equal([("1", true), ("2", false)], Sent());
-        using var document = JsonDocument.Parse(Assert.Single(newcomer.Sent));
+        using var document = JsonDocument.Parse(newcomer.Sent[^1]);
         Assert.True(document.RootElement.GetProperty("params")[8].GetBoolean());
     }
 
     [Fact]
-    public async Task GIVEN_SendAsync_WHEN_SameJobIsSentAgain_THEN_EveryCopyGoesOutUnderItsOwnJobNumber()
+    public async Task GIVEN_SendAsync_WHEN_MinerHasNotBeenToldItsDifficulty_THEN_TheDifficultyGoesOutJustBeforeTheJob()
     {
-        var job = Job("5f", 1, TipA);
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        await _delivery.SendAsync(Job("2", 2, TipA), CancellationToken.None);
 
-        for (var i = 0; i < 3; i++)
+        Assert.Equal(["difficulty 1024", "job 1", "job 2"], Wire());
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_DifficultyHasChanged_THEN_ItGoesOutJustBeforeTheNextJobAndAppliesToThatJobOnly()
+    {
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        SetDifficulty(4096);
+
+        await _delivery.SendAsync(Job("2", 1, TipA), CancellationToken.None);
+
+        Assert.Equal(["difficulty 1024", "job 1", "difficulty 4096", "job 2"], Wire());
+        Assert.Equal(1024, _delivery.DifficultyFor("1"));
+        Assert.Equal(4096, _delivery.DifficultyFor("2"));
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_DifficultyIsUnchanged_THEN_ItIsNotSentAgain()
+    {
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        await _delivery.SendAsync(Job("2", 2, TipA), CancellationToken.None);
+        await _delivery.SendAsync(Job("3", 3, TipB), CancellationToken.None);
+
+        Assert.Equal(["difficulty 1024", "job 1", "job 2", "job 3"], Wire());
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_DifficultyGoesBackToAnEarlierValue_THEN_TheMinerIsToldAgain()
+    {
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        SetDifficulty(4096);
+        await _delivery.SendAsync(Job("2", 1, TipA), CancellationToken.None);
+        SetDifficulty(1024);
+
+        await _delivery.SendAsync(Job("3", 1, TipA), CancellationToken.None);
+
+        Assert.Equal(["difficulty 1024", "job 1", "difficulty 4096", "job 2", "difficulty 1024", "job 3"], Wire());
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_AJobIsNotSent_THEN_AChangedDifficultyWaitsForTheNextJobThatIs()
+    {
+        var job = Job("2", 2, TipA);
+        await _delivery.SendAsync(job, CancellationToken.None);
+        SetDifficulty(4096);
+
+        // Neither goes out: the miner already has one, and the other is older than what it has.
+        await _delivery.SendAsync(job, CancellationToken.None);
+        await _delivery.SendAsync(Job("1", 1, TipA), CancellationToken.None);
+        Assert.Equal(["difficulty 1024", "job 2"], Wire());
+        Assert.Equal(1024, _delivery.DifficultyFor("2"));
+        Assert.Null(_delivery.DifficultyFor("1"));
+
+        await _delivery.SendAsync(Job("3", 3, TipA), CancellationToken.None);
+
+        Assert.Equal(["difficulty 1024", "job 2", "difficulty 4096", "job 3"], Wire());
+    }
+
+    [Fact]
+    public async Task GIVEN_DifficultyFor_WHEN_JobNumberIsSpelledInAnotherCase_THEN_ItIsStillFound()
+    {
+        await _delivery.SendAsync(Job("a1", 1, TipA), CancellationToken.None);
+
+        Assert.Equal(1024, _delivery.DifficultyFor("A1"));
+    }
+
+    [Fact]
+    public async Task GIVEN_SendAsync_WHEN_JobsRaceWithDifficultyChanges_THEN_EveryJobIsJudgedByTheDifficultyTheMinerWasToldJustBeforeIt()
+    {
+        var sends = Enumerable.Range(1, 300).Select(i => Task.Run(async () =>
         {
-            await _delivery.SendAsync(job, CancellationToken.None);
+            if (i % 3 == 0)
+            {
+                _varDiff.SetDifficulty(1024 + i, StratumTestKit.Now);
+            }
+
+            await _delivery.SendAsync(Job(i.ToString("x", System.Globalization.CultureInfo.InvariantCulture), 1, TipA), CancellationToken.None);
+        }));
+
+        await Task.WhenAll(sends);
+
+        // Replay the wire as the miner saw it.
+        var inForce = 0d;
+        var jobs = 0;
+        foreach (var line in Wire())
+        {
+            var parts = line.Split(' ');
+            if (parts[0] == "difficulty")
+            {
+                inForce = double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                jobs++;
+                Assert.Equal(inForce, _delivery.DifficultyFor(parts[1]));
+            }
         }
 
-        Assert.Equal(["5f", "5fr1", "5fr2"], Sent().Select(sent => sent.JobId));
-    }
-
-    [Fact]
-    public async Task GIVEN_Resolve_WHEN_ShareIsForACopy_THEN_ItBelongsToTheJobThatWasCopied()
-    {
-        var job = Job("5f", 1, TipA);
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        Assert.Equal("5f", _delivery.Resolve("5fr1"));
-        Assert.Equal("5f", _delivery.Resolve("5FR1"));
-        Assert.Equal("5f", _delivery.Resolve("5f"));
-        Assert.True(_delivery.HasSent(_delivery.Resolve("5fr1")));
-    }
-
-    [Fact]
-    public async Task GIVEN_Resolve_WHEN_JobNumberWasNeverSent_THEN_ItIsLeftAsItIs()
-    {
-        await _delivery.SendAsync(Job("5f", 1, TipA), CancellationToken.None);
-
-        Assert.Equal("5fr1", _delivery.Resolve("5fr1"));
-        Assert.False(_delivery.HasSent(_delivery.Resolve("5fr1")));
-    }
-
-    [Fact]
-    public async Task GIVEN_Resolve_WHEN_ChainTipHasMovedOn_THEN_CopiesOfOldJobsAreForgotten()
-    {
-        var job = Job("5f", 1, TipA);
-        await _delivery.SendAsync(job, CancellationToken.None);
-        await _delivery.SendAsync(job, CancellationToken.None);
-
-        await _delivery.SendAsync(Job("60", 2, TipB), CancellationToken.None);
-
-        Assert.Equal("5fr1", _delivery.Resolve("5fr1"));
+        Assert.Equal(300, jobs);
     }
 }

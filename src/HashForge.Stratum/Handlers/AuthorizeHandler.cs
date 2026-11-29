@@ -52,11 +52,8 @@ public sealed partial class AuthorizeHandler(
         }
 
         LogAuthorized(session.RemoteAddress, worker.FullName, session.Pool.Name);
-        return StratumReply.Ok(followUp: async ct =>
-        {
-            await workSender.SendDifficultyAsync(session, ct).ConfigureAwait(false);
-            await workSender.SendJobAsync(session, ct).ConfigureAwait(false);
-        });
+        // The miner's difficulty goes out with its first job.
+        return StratumReply.Ok(followUp: ct => workSender.SendJobAsync(session, ct));
     }
 
     private StratumReply Reject(StratumSession session, string? username, string reason)

@@ -1,16 +1,9 @@
 using HashForge.Mining.Jobs;
-using HashForge.Stratum.Protocol;
 
 namespace HashForge.Stratum.Sessions;
 
 public sealed class WorkSender(IJobSource jobSource, TimeProvider timeProvider) : IWorkSender
 {
-    public Task SendDifficultyAsync(StratumSession session, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        return session.Channel.SendAsync(JobNotification.SetDifficulty(session.VarDiff.Difficulty), cancellationToken);
-    }
-
     public async Task SendJobAsync(StratumSession session, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -23,10 +16,29 @@ public sealed class WorkSender(IJobSource jobSource, TimeProvider timeProvider) 
         // its difficulty lowered.
         if (session.VarDiff.TryRetarget(timeProvider.GetUtcNow()) is not null)
         {
-            await SendDifficultyAsync(session, cancellationToken).ConfigureAwait(false);
+            await SendDifficultyChangeAsync(session, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var job = await jobSource.GetCurrentJobAsync(session.Pool, address, cancellationToken).ConfigureAwait(false);
+        if (job is not null)
+        {
+            await session.Jobs.SendAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task SendDifficultyChangeAsync(StratumSession session, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Workers.MinerAddress is not { } address)
+        {
+            // Not mining yet: the difficulty goes out with the first job.
+            return;
+        }
+
+        // The job the miner has cannot be sent again, so it gets one of its own. Like every job its coinbase
+        // is unlike any other's, so nothing found on it can repeat a share already handed in.
+        var job = await jobSource.CreateFreshJobAsync(session.Pool, address, cancellationToken).ConfigureAwait(false);
         if (job is not null)
         {
             await session.Jobs.SendAsync(job, cancellationToken).ConfigureAwait(false);

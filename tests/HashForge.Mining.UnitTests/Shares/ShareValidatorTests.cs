@@ -58,45 +58,6 @@ public sealed class ShareValidatorTests
     }
 
     [Fact]
-    public void GIVEN_Validate_WHEN_HashMeetsOnlyPreviousDifficulty_THEN_AcceptedAtPreviousDifficulty()
-    {
-        var job = TestData.Job();
-
-        var (_, validation) = Mine(
-            job,
-            v => v.Outcome == ShareOutcome.Accepted,
-            nonce => TestData.Submission(job, nonce, difficulty: 1e9, earlierDifficulties: [EasyDifficulty]));
-
-        Assert.Equal(EasyDifficulty, validation.CreditedDifficulty);
-    }
-
-    [Fact]
-    public void GIVEN_Validate_WHEN_HashMeetsOnlyADifficultyFromTwoChangesBack_THEN_AcceptedAtThatDifficulty()
-    {
-        var job = TestData.Job();
-
-        var (_, validation) = Mine(
-            job,
-            v => v.Outcome == ShareOutcome.Accepted,
-            nonce => TestData.Submission(job, nonce, difficulty: 1e9, earlierDifficulties: [1e8, EasyDifficulty]));
-
-        Assert.Equal(EasyDifficulty, validation.CreditedDifficulty);
-    }
-
-    [Fact]
-    public void GIVEN_Validate_WHEN_HashMeetsSeveralEarlierDifficulties_THEN_ItEarnsTheHighestOfThem()
-    {
-        var job = TestData.Job();
-
-        var (_, validation) = Mine(
-            job,
-            v => v.Outcome == ShareOutcome.Accepted && v.ActualDifficulty >= EasyDifficulty,
-            nonce => TestData.Submission(job, nonce, difficulty: 1e9, earlierDifficulties: [EasyDifficulty / 4, EasyDifficulty]));
-
-        Assert.Equal(EasyDifficulty, validation.CreditedDifficulty);
-    }
-
-    [Fact]
     public void GIVEN_Validate_WHEN_SameShareSubmittedTwice_THEN_SecondIsDuplicate()
     {
         var job = TestData.Job();

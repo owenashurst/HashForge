@@ -19,6 +19,6 @@ public sealed class SuggestDifficultyHandler(IWorkSender workSender, TimeProvide
         }
 
         session.VarDiff.SetDifficulty(requested, timeProvider.GetUtcNow());
-        return Task.FromResult(StratumReply.Ok(followUp: ct => workSender.SendDifficultyAsync(session, ct)));
+        return Task.FromResult(StratumReply.Ok(followUp: ct => workSender.SendDifficultyChangeAsync(session, ct)));
     }
 }

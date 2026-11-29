@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using HashForge.Bitcoin.Primitives;
 using HashForge.Domain;
 using HashForge.Mining.Jobs;
@@ -30,8 +29,7 @@ public sealed class ShareValidator : IShareValidator
 
         // A hash that solves the block is never turned away, whatever share difficulty the miner was set.
         var isBlock = hashValue <= job.NetworkTarget;
-        var credited = CreditedDifficulty(submission, hashValue) ?? (isBlock ? submission.Difficulty : null);
-        if (credited is null)
+        if (!isBlock && hashValue > DifficultyMath.TargetFromDifficulty(submission.Difficulty))
         {
             return ShareValidation.Rejected(ShareOutcome.LowDifficulty, actualDifficulty);
         }
@@ -45,7 +43,7 @@ public sealed class ShareValidator : IShareValidator
 
         return new ShareValidation(
             ShareOutcome.Accepted,
-            credited.Value,
+            submission.Difficulty,
             actualDifficulty,
             isBlock ? new BlockCandidate(HashHex.ToDisplayHex(hash), SerializeBlock(job, header, fields.Extranonce)) : null);
     }
@@ -55,29 +53,6 @@ public sealed class ShareValidator : IShareValidator
             header,
             job.Coinbase.AssembleForBlock(extranonce),
             [.. job.Template.Transactions.Select(t => Convert.FromHexString(t.Data))]));
-
-    /// <summary>
-    /// Returns the difficulty the share earns, or null when it meets neither the current one nor any earlier
-    /// one still honoured. Late work earns the highest earlier difficulty it meets.
-    /// </summary>
-    private static double? CreditedDifficulty(ShareSubmission submission, BigInteger hashValue)
-    {
-        if (hashValue <= DifficultyMath.TargetFromDifficulty(submission.Difficulty))
-        {
-            return submission.Difficulty;
-        }
-
-        double? credited = null;
-        foreach (var earlier in submission.EarlierDifficulties)
-        {
-            if (hashValue <= DifficultyMath.TargetFromDifficulty(earlier) && (credited is null || earlier > credited))
-            {
-                credited = earlier;
-            }
-        }
-
-        return credited;
-    }
 
     private static bool TryReadFields(ShareSubmission submission, MiningJob job, out ShareFields fields)
     {

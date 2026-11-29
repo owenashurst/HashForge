@@ -122,16 +122,6 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public async Task GIVEN_SendDifficultyAsync_WHEN_Called_THEN_SendsCurrentDifficulty()
-    {
-        var session = StratumTestKit.Session(_connection);
-
-        await new WorkSender(_jobSource, _time).SendDifficultyAsync(session, CancellationToken.None);
-
-        Assert.Equal("""{"id":null,"method":"mining.set_difficulty","params":[1024]}""", Assert.Single(_connection.Sent));
-    }
-
-    [Fact]
     public async Task GIVEN_SendJobAsync_WHEN_SessionIsAuthorised_THEN_SendsNotifyForMinersJob()
     {
         var session = StratumTestKit.AuthorizedSession(_connection);
@@ -140,7 +130,10 @@ public sealed class SessionTests
 
         await new WorkSender(_jobSource, _time).SendJobAsync(session, CancellationToken.None);
 
-        using var document = JsonDocument.Parse(Assert.Single(_connection.Sent));
+        // A miner that has not been told its difficulty is told it first.
+        Assert.Equal(2, _connection.Sent.Count);
+        Assert.Contains("mining.set_difficulty", _connection.Sent[0], StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(_connection.Sent[1]);
         Assert.Equal("mining.notify", document.RootElement.GetProperty("method").GetString());
         Assert.Equal(job.Id, document.RootElement.GetProperty("params")[0].GetString());
         Assert.True(document.RootElement.GetProperty("params")[8].GetBoolean());
@@ -184,19 +177,66 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public async Task GIVEN_SendJobAsync_WHEN_MinerHasSubmittedNothingForAWholeWindow_THEN_DifficultyIsLoweredBeforeTheJob()
+    public async Task GIVEN_SendJobAsync_WHEN_MinerHasSubmittedNothingForAWholeWindow_THEN_LowerDifficultyGoesOutWithAJobOfItsOwn()
     {
         var session = StratumTestKit.AuthorizedSession(_connection);
+        var sender = new WorkSender(_jobSource, _time);
         _jobSource.GetCurrentJobAsync(session.Pool, StratumTestKit.MinerAddress, Arg.Any<CancellationToken>())
-            .Returns(HandlerTestData.Job(session.Pool));
+            .Returns(HandlerTestData.Job(session.Pool, "a1", 1));
+        _jobSource.CreateFreshJobAsync(session.Pool, StratumTestKit.MinerAddress, Arg.Any<CancellationToken>())
+            .Returns(HandlerTestData.Job(session.Pool, "a2", 1));
+        await sender.SendJobAsync(session, CancellationToken.None);
+        _connection.Sent.Clear();
         _time.Advance(TimeSpan.FromSeconds(60));
 
-        await new WorkSender(_jobSource, _time).SendJobAsync(session, CancellationToken.None);
+        // The miner already has a1, which cannot be sent again, and it would take no notice of a difficulty
+        // sent without a job.
+        await sender.SendJobAsync(session, CancellationToken.None);
 
-        Assert.True(session.VarDiff.Difficulty < 1024);
+        Assert.Equal(256, session.VarDiff.Difficulty);
         Assert.Equal(2, _connection.Sent.Count);
-        Assert.Contains("mining.set_difficulty", _connection.Sent[0]);
-        Assert.Contains("mining.notify", _connection.Sent[1]);
+        Assert.Equal("""{"id":null,"method":"mining.set_difficulty","params":[256]}""", _connection.Sent[0]);
+        Assert.Contains("\"mining.notify\",\"params\":[\"a2\"", _connection.Sent[1], StringComparison.Ordinal);
+        Assert.Equal(1024, session.Jobs.DifficultyFor("a1"));
+        Assert.Equal(256, session.Jobs.DifficultyFor("a2"));
+    }
+
+    [Fact]
+    public async Task GIVEN_SendDifficultyChangeAsync_WHEN_MinerIsMining_THEN_TheNewDifficultyGoesOutWithAJobOfItsOwn()
+    {
+        var session = StratumTestKit.AuthorizedSession(_connection);
+        var sender = new WorkSender(_jobSource, _time);
+        _jobSource.GetCurrentJobAsync(session.Pool, StratumTestKit.MinerAddress, Arg.Any<CancellationToken>())
+            .Returns(HandlerTestData.Job(session.Pool, "a1", 1));
+        _jobSource.CreateFreshJobAsync(session.Pool, StratumTestKit.MinerAddress, Arg.Any<CancellationToken>())
+            .Returns(HandlerTestData.Job(session.Pool, "a2", 1));
+        await sender.SendJobAsync(session, CancellationToken.None);
+        _connection.Sent.Clear();
+        session.VarDiff.SetDifficulty(4096, _time.GetUtcNow());
+
+        await sender.SendDifficultyChangeAsync(session, CancellationToken.None);
+
+        Assert.Equal(2, _connection.Sent.Count);
+        Assert.Equal("""{"id":null,"method":"mining.set_difficulty","params":[4096]}""", _connection.Sent[0]);
+        using var document = JsonDocument.Parse(_connection.Sent[1]);
+        Assert.Equal("a2", document.RootElement.GetProperty("params")[0].GetString());
+        Assert.False(document.RootElement.GetProperty("params")[8].GetBoolean());
+    }
+
+    [Fact]
+    public async Task GIVEN_SendDifficultyChangeAsync_WHEN_MinerIsNotMiningYetOrThereIsNoTemplate_THEN_NothingIsSentAndTheFirstJobCarriesIt()
+    {
+        var sender = new WorkSender(_jobSource, _time);
+        var waiting = StratumTestKit.Session(_connection);
+        waiting.VarDiff.SetDifficulty(4096, _time.GetUtcNow());
+        _jobSource.CreateFreshJobAsync(default!, default!, default).ReturnsForAnyArgs((MiningJob?)null);
+
+        await sender.SendDifficultyChangeAsync(waiting, CancellationToken.None);
+        await sender.SendDifficultyChangeAsync(StratumTestKit.AuthorizedSession(_connection), CancellationToken.None);
+
+        Assert.Empty(_connection.Sent);
+        await waiting.Jobs.SendAsync(HandlerTestData.Job(waiting.Pool), CancellationToken.None);
+        Assert.Equal("""{"id":null,"method":"mining.set_difficulty","params":[4096]}""", _connection.Sent[0]);
     }
 
     [Fact]
@@ -234,4 +274,5 @@ public sealed class SessionTests
 
         Assert.Empty(_connection.Sent);
     }
+
 }
