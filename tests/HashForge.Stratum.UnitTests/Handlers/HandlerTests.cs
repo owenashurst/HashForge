@@ -261,7 +261,7 @@ public sealed class HandlerTests
                 s.PoolName == "solo" && s.Worker.WorkerName == "rig1" && s.JobId == "a1"
                 && s.Extranonce1 == session.Extranonce1 && s.Extranonce2Hex == "0000000000000001"
                 && s.TimeHex == "65000000" && s.NonceHex == "deadbeef" && s.VersionBitsHex == "00004000"
-                && s.VersionMask == 0x1fffe000 && s.Difficulty == 1024 && s.PreviousDifficulty == null),
+                && s.VersionMask == 0x1fffe000 && s.Difficulty == 1024 && s.EarlierDifficulties.Count == 0),
             Arg.Any<CancellationToken>());
     }
 
@@ -347,7 +347,7 @@ public sealed class HandlerTests
         await reply.FollowUp!(CancellationToken.None);
 
         Assert.True(session.VarDiff.Difficulty < 1024);
-        Assert.Equal(1024, session.VarDiff.PreviousDifficulty);
+        Assert.Equal([1024], session.VarDiff.EarlierDifficulties(_time.GetUtcNow()));
         Received.InOrder(() =>
         {
             _workSender.SendDifficultyAsync(session, Arg.Any<CancellationToken>());

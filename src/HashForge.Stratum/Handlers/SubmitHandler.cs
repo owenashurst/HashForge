@@ -45,7 +45,7 @@ public sealed partial class SubmitHandler(
             request.GetString(VersionBitsIndex),
             session.VersionMask,
             session.VarDiff.Difficulty,
-            session.VarDiff.PreviousDifficulty)
+            session.VarDiff.EarlierDifficulties(timeProvider.GetUtcNow()))
         {
             JobWasSent = session.Jobs.HasSent(jobId),
         };
@@ -81,7 +81,9 @@ public sealed partial class SubmitHandler(
 
         var worker = LogText.Clean(username);
         var jobId = LogText.Clean(submission.JobId);
-        var previous = submission.PreviousDifficulty?.ToString(CultureInfo.InvariantCulture) ?? "none";
+        var previous = submission.EarlierDifficulties.Count == 0
+            ? "none"
+            : string.Join(", ", submission.EarlierDifficulties.Select(d => d.ToString(CultureInfo.InvariantCulture)));
         LogShareRejected(
             result.Outcome,
             worker,

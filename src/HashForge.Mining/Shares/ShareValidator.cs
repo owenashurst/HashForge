@@ -56,7 +56,10 @@ public sealed class ShareValidator : IShareValidator
             job.Coinbase.AssembleForBlock(extranonce),
             [.. job.Template.Transactions.Select(t => Convert.FromHexString(t.Data))]));
 
-    /// <summary>Returns the difficulty the share earns, or null when it meets neither the current nor the previous one.</summary>
+    /// <summary>
+    /// Returns the difficulty the share earns, or null when it meets neither the current one nor any earlier
+    /// one still honoured. Late work earns the highest earlier difficulty it meets.
+    /// </summary>
     private static double? CreditedDifficulty(ShareSubmission submission, BigInteger hashValue)
     {
         if (hashValue <= DifficultyMath.TargetFromDifficulty(submission.Difficulty))
@@ -64,9 +67,16 @@ public sealed class ShareValidator : IShareValidator
             return submission.Difficulty;
         }
 
-        return submission.PreviousDifficulty is { } previous && hashValue <= DifficultyMath.TargetFromDifficulty(previous)
-            ? previous
-            : null;
+        double? credited = null;
+        foreach (var earlier in submission.EarlierDifficulties)
+        {
+            if (hashValue <= DifficultyMath.TargetFromDifficulty(earlier) && (credited is null || earlier > credited))
+            {
+                credited = earlier;
+            }
+        }
+
+        return credited;
     }
 
     private static bool TryReadFields(ShareSubmission submission, MiningJob job, out ShareFields fields)
