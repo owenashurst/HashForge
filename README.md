@@ -60,8 +60,10 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
 - **Best share** per worker, per miner, per pool and overall, always with the worker that found it.
 - **Network statistics** (height, difficulty, network hashrate, current block reward, time of the last block,
   sync state) refreshed by a background job every 30 seconds (`NETWORK_STATS_REFRESH_SECONDS`).
-- **Hashrate history charts** per pool and per miner (the last 24 hours on each miner's page), and a record of
-  every block found with its payout split.
+- **Hashrate history charts** per pool and per miner (the last 24 hours on each miner's page), marking when each
+  block was found and when the best share came in, and a record of every block found with its payout split.
+- **The chance of a block** for each pool and each miner at its live hashrate (per block, per day, per month,
+  per year, and the average wait), plus a calculator page for any hashrate against the live network.
 - **A page for every block found**, listing what each address was paid (addresses are shortened) and linking
   to the block on a public explorer for the network the node is on: mainnet, testnet4, testnet3 or signet.
 - **Honest block statuses.** The pool keeps asking the node where each found block stands, so a block shows as
