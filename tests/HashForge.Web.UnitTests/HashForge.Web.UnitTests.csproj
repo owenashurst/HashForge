@@ -6,6 +6,9 @@
     <!-- The stylesheets are checked as text, so they are copied next to the tests. -->
     <None Include="..\..\src\HashForge.Web\wwwroot\app.css" Link="Styles\app.css" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\HashForge.Web\Components\Layout\ReconnectModal.razor.css" Link="Styles\ReconnectModal.razor.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\HashForge.Web\Components\Layout\ReconnectModal.razor.js" Link="Styles\ReconnectModal.razor.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\HashForge.Web\Components\App.razor" Link="Styles\App.razor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\HashForge.Web\Components\Layout\ReconnectModal.razor" Link="Styles\ReconnectModal.razor" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="bunit" />

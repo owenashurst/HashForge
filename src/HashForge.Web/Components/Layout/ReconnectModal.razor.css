@@ -1,6 +1,4 @@
 .components-reconnect-first-attempt-visible,
-.components-reconnect-repeated-attempt-visible,
-.components-reconnect-failed-visible,
 .components-pause-visible,
 .components-resume-failed-visible,
 .components-rejoining-animation {
@@ -10,81 +8,57 @@
 #components-reconnect-modal.components-reconnect-show .components-reconnect-first-attempt-visible,
 #components-reconnect-modal.components-reconnect-show .components-rejoining-animation,
 #components-reconnect-modal.components-reconnect-paused .components-pause-visible,
-#components-reconnect-modal.components-reconnect-resume-failed .components-resume-failed-visible,
-#components-reconnect-modal.components-reconnect-retrying,
-#components-reconnect-modal.components-reconnect-retrying .components-reconnect-repeated-attempt-visible,
-#components-reconnect-modal.components-reconnect-retrying .components-rejoining-animation,
-#components-reconnect-modal.components-reconnect-failed,
-#components-reconnect-modal.components-reconnect-failed .components-reconnect-failed-visible {
+#components-reconnect-modal.components-reconnect-resume-failed .components-resume-failed-visible {
     display: block;
 }
 
 
-/* Every colour here comes from the theme in app.css, so the dialog follows light and dark mode. */
+/*
+    A small notice at the foot of the screen, not a box over the page: the figures already showing stay
+    readable while the page gets back to the server. Every colour here comes from the theme in app.css, so
+    it follows light and dark mode.
+*/
 #components-reconnect-modal {
     background-color: var(--surface-raised);
     color: var(--text);
-    width: 20rem;
+    position: fixed;
+    inset: auto 0 1rem 0;
+    z-index: 30;
+    width: max-content;
     max-width: calc(100vw - 2rem);
-    margin: 20vh auto;
-    padding: 2rem;
+    margin: 0 auto;
+    padding: 0.55rem 0.9rem;
     border: 1px solid var(--border-strong);
-    /* The dialog takes focus while it has no button to show, and a focus ring round the whole box reads as an error. */
+    /* The notice can take focus while it has no button to show, and a focus ring round the whole of it reads as an error. */
     outline: none;
-    border-radius: var(--radius);
+    border-radius: 999px;
     box-shadow: var(--shadow);
-    opacity: 0;
-    transition: display 0.5s allow-discrete, overlay 0.5s allow-discrete;
-    animation: components-reconnect-modal-fadeOutOpacity 0.5s both;
+    font-size: 0.88rem;
 }
 
+/* Held back for a moment, so a page that gets straight back to the server never flashes a notice at all. */
 #components-reconnect-modal[open] {
-    animation: components-reconnect-modal-slideUp 1.5s cubic-bezier(.05, .89, .25, 1.02) 0.3s, components-reconnect-modal-fadeInOpacity 0.5s ease-in-out 0.3s;
-    animation-fill-mode: both;
+    animation: components-reconnect-modal-appear 0.25s ease-out 0.6s both;
 }
 
-#components-reconnect-modal::backdrop {
-    /* A plain dark scrim suits both themes, and theme variables do not reach ::backdrop in older browsers. */
-    background-color: rgba(0, 0, 0, 0.5);
-    animation: components-reconnect-modal-fadeInOpacity 0.5s ease-in-out;
-    opacity: 1;
-}
-
-@keyframes components-reconnect-modal-slideUp {
+@keyframes components-reconnect-modal-appear {
     0% {
-        transform: translateY(30px) scale(0.95);
+        opacity: 0;
+        transform: translateY(0.5rem);
     }
 
     100% {
+        opacity: 1;
         transform: translateY(0);
-    }
-}
-
-@keyframes components-reconnect-modal-fadeInOpacity {
-    0% {
-        opacity: 0;
-    }
-
-    100% {
-        opacity: 1;
-    }
-}
-
-@keyframes components-reconnect-modal-fadeOutOpacity {
-    0% {
-        opacity: 1;
-    }
-
-    100% {
-        opacity: 0;
     }
 }
 
 .components-reconnect-container {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    justify-content: center;
+    gap: 0.4rem 0.6rem;
 }
 
 #components-reconnect-modal p {
@@ -93,53 +67,23 @@
 }
 
 .components-rejoining-animation {
-    position: relative;
-    width: 80px;
-    height: 80px;
+    width: 0.95rem;
+    height: 0.95rem;
+    flex: none;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: components-rejoining-animation 0.9s linear infinite;
 }
 
-    .components-rejoining-animation div {
-        position: absolute;
-        border: 3px solid var(--accent);
-        opacity: 1;
-        border-radius: 50%;
-        animation: components-rejoining-animation 1.5s cubic-bezier(0, 0.2, 0.8, 1) infinite;
-    }
-
-        .components-rejoining-animation div:nth-child(2) {
-            animation-delay: -0.5s;
-        }
-
 @keyframes components-rejoining-animation {
-    0% {
-        top: 40px;
-        left: 40px;
-        width: 0;
-        height: 0;
-        opacity: 0;
-    }
-
-    4.9% {
-        top: 40px;
-        left: 40px;
-        width: 0;
-        height: 0;
-        opacity: 0;
-    }
-
-    5% {
-        top: 40px;
-        left: 40px;
-        width: 0;
-        height: 0;
-        opacity: 1;
-    }
-
     100% {
-        top: 0px;
-        left: 0px;
-        width: 80px;
-        height: 80px;
-        opacity: 0;
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .components-rejoining-animation {
+        animation-duration: 3s;
     }
 }
