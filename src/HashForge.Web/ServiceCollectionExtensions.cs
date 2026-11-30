@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAdminAccessPolicy, AdminAccessPolicy>();
         services.AddSingleton<IPoolOverview, PoolOverview>();
         services.AddSingleton<IConnectedMiners, ConnectedMiners>();
+        services.AddSingleton<IMinerDetailsReader, MinerDetailsReader>();
         services.AddHashForgeApi();
 
         // One per visitor's page. Registered as the handler too, so the framework tells it when the browser comes and goes.

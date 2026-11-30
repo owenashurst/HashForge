@@ -322,7 +322,7 @@ Every response has the same shape. On success `data` is filled in and `errors` i
 |---|---|
 | `GET /api/pools` | Every running pool with live statistics |
 | `GET /api/pools/{name}` | One pool |
-| `GET /api/pools/{name}/miners/{address}` | One miner, with a breakdown per worker. You must already know the address |
+| `GET /api/pools/{name}/miners/{address}` | One miner, with a breakdown per worker, the difficulty each worker is mining at and when it connected. You must already know the address |
 | `GET /api/blocks?count=25` | Recent blocks found (1 to 500) |
 
 Lists never give a miner's address in full: the pool and block endpoints shorten every address
@@ -333,7 +333,8 @@ The full address is only ever shown to someone who typed it in.
 
 Every `stats` object gives the hashrate four times. `hashrate` is the headline figure the pages show, averaged
 over `Mining:HashrateWindowMinutes` (10 by default); `hashrate1m`, `hashrate5m` and `hashrate10m` are always over
-the last one, five and ten minutes. The shorter the period, the closer to now and the more it swings.
+the last one, five and ten minutes. The shorter the period, the closer to now and the more it swings. A worker's
+`difficulty` and `connectedAt` are `null` while it is not connected.
 
 Error codes: `not_found`, `invalid_request`, `node_unavailable`, `internal_error`.
 

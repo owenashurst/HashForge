@@ -5,6 +5,7 @@ using HashForge.Mining.History;
 using HashForge.Mining.Network;
 using HashForge.Mining.Shares;
 using HashForge.Mining.Statistics;
+using HashForge.Stratum.Sessions;
 using HashForge.Web.Api;
 using HashForge.Web.Services;
 using Microsoft.AspNetCore.Builder;
@@ -24,11 +25,13 @@ public sealed class ApiTests : IAsyncLifetime
     private readonly IStatisticsReader _statistics = Substitute.For<IStatisticsReader>();
     private readonly IBlockRepository _blocks = Substitute.For<IBlockRepository>();
     private readonly INetworkStatsStore _networkStats = Substitute.For<INetworkStatsStore>();
+    private readonly IConnectedMiners _connected = Substitute.For<IConnectedMiners>();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
     public async Task InitializeAsync()
     {
+        _connected.GetSessions().Returns([]);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services
@@ -36,6 +39,8 @@ public sealed class ApiTests : IAsyncLifetime
             .AddSingleton(_statistics)
             .AddSingleton(_blocks)
             .AddSingleton(_networkStats)
+            .AddSingleton(_connected)
+            .AddSingleton<IMinerDetailsReader, MinerDetailsReader>()
             .AddSingleton(Options.Create(new WebOptions { RecentBlockCount = 25 }))
             .AddHashForgeApi();
         _app = builder.Build();
@@ -120,6 +125,34 @@ public sealed class ApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("rig1", body.GetProperty("data").GetProperty("workers")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task GIVEN_GetMiner_WHEN_AWorkerIsConnected_THEN_ItsDifficultyAndConnectionTimeAreGiven()
+    {
+        _statistics.GetMiner("solo", "bc1qalicealicealice").Returns(new MinerSnapshot("bc1qalicealicealice", Stats(), [new WorkerSnapshot("rig1", Stats())]));
+        _connected.GetSessions().Returns([new SessionInfo("01", "solo", IPAddress.Parse("192.168.1.40"), "bc1qalicealicealice", ["rig1"], 4096, 5, 0, Now.AddMinutes(-7))]);
+
+        var (_, body) = await GetAsync("/api/pools/solo/miners/bc1qalicealicealice");
+
+        var worker = body.GetProperty("data").GetProperty("workers")[0];
+        Assert.Equal(4096, worker.GetProperty("difficulty").GetDouble());
+        Assert.Equal(Now.AddMinutes(-7), worker.GetProperty("connectedAt").GetDateTimeOffset());
+        Assert.Equal(1, worker.GetProperty("connections").GetInt32());
+        Assert.DoesNotContain("192.168.1.40", body.ToString());
+    }
+
+    [Fact]
+    public async Task GIVEN_GetMiner_WHEN_AWorkerIsNotConnected_THEN_ItsDifficultyAndConnectionTimeAreNull()
+    {
+        _statistics.GetMiner("solo", "bc1qalicealicealice").Returns(new MinerSnapshot("bc1qalicealicealice", Stats(), [new WorkerSnapshot("rig1", Stats())]));
+
+        var (_, body) = await GetAsync("/api/pools/solo/miners/bc1qalicealicealice");
+
+        var worker = body.GetProperty("data").GetProperty("workers")[0];
+        Assert.Equal(JsonValueKind.Null, worker.GetProperty("difficulty").ValueKind);
+        Assert.Equal(JsonValueKind.Null, worker.GetProperty("connectedAt").ValueKind);
+        Assert.Equal(0, worker.GetProperty("connections").GetInt32());
     }
 
     [Theory]
