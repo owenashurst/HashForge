@@ -133,4 +133,33 @@ public sealed class StatsAccumulatorTests
         Assert.Equal(expected.BestShare, actual.BestShare);
         Assert.Equal(expected.LastShareAt, actual.LastShareAt);
     }
+
+    [Fact]
+    public void GIVEN_Snapshot_WHEN_SharesAreOfDifferentAges_THEN_EachNamedPeriodCountsOnlyItsOwn()
+    {
+        _accumulator.Record(TestData.Share(credited: 400, timestamp: TestData.Now.AddMinutes(-8)));
+        _accumulator.Record(TestData.Share(credited: 200, timestamp: TestData.Now.AddMinutes(-3)));
+        _accumulator.Record(TestData.Share(credited: 100, timestamp: TestData.Now.AddSeconds(-20)));
+
+        var snapshot = _accumulator.Snapshot(TestData.Now, networkDifficulty: 1200);
+
+        Assert.Equal(WorkMath.Hashrate(100, TimeSpan.FromMinutes(1)), snapshot.Hashrate1m);
+        Assert.Equal(WorkMath.Hashrate(300, TimeSpan.FromMinutes(5)), snapshot.Hashrate5m);
+        Assert.Equal(WorkMath.Hashrate(700, TimeSpan.FromMinutes(10)), snapshot.Hashrate10m);
+    }
+
+    [Fact]
+    public void GIVEN_Snapshot_WHEN_ThePoolIsSetUpWithAnotherPeriod_THEN_TheNamedPeriodsKeepTheirOwn()
+    {
+        var accumulator = new StatsAccumulator(TimeSpan.FromMinutes(30));
+        accumulator.Record(TestData.Share(credited: 400, timestamp: TestData.Now.AddMinutes(-20)));
+        accumulator.Record(TestData.Share(credited: 200, timestamp: TestData.Now.AddMinutes(-3)));
+
+        var snapshot = accumulator.Snapshot(TestData.Now, networkDifficulty: 1200);
+
+        Assert.Equal(WorkMath.Hashrate(600, TimeSpan.FromMinutes(30)), snapshot.Hashrate);
+        Assert.Equal(WorkMath.Hashrate(200, TimeSpan.FromMinutes(5)), snapshot.Hashrate5m);
+        Assert.Equal(WorkMath.Hashrate(200, TimeSpan.FromMinutes(10)), snapshot.Hashrate10m);
+        Assert.Equal(0, snapshot.Hashrate1m);
+    }
 }

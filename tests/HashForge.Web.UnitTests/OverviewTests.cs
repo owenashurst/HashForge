@@ -28,7 +28,7 @@ public sealed class OverviewTests
     {
         var pool = Pool(name, port);
         var best = bestDifficulty is { } difficulty ? new BestShare(difficulty, $"{name}-worker", Now) : null;
-        var stats = new StatsSnapshot(accepted, rejected, new Dictionary<ShareOutcome, long>(), 0, 0, 0, best, null);
+        var stats = new StatsSnapshot(accepted, rejected, new Dictionary<ShareOutcome, long>(), 0, 0, 0, 0, 0, 0, best, null);
         _registry.Find(name).Returns(pool);
         _statistics.GetPool(pool).Returns(new PoolSnapshot(name, pool.Scheme, port, stats, 1, 1));
         _pools.Add(pool);

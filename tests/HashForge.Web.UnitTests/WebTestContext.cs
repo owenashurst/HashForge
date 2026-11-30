@@ -85,7 +85,7 @@ public abstract class WebTestContext : BunitContext
     protected IAdminAccessPolicy AdminAccess { get; } = Substitute.For<IAdminAccessPolicy>();
 
     protected static StatsSnapshot Stats(long accepted = 120, long rejected = 3, double hashrate = 2.5e12, double effort = 42.5, BestShare? best = null) =>
-        new(accepted, rejected, new Dictionary<ShareOutcome, long>(), 1000, effort, hashrate, best ?? new BestShare(8.1e9, "bc1qalice.rig1", Now), Now.AddSeconds(-30));
+        new(accepted, rejected, new Dictionary<ShareOutcome, long>(), 1000, effort, hashrate, hashrate, hashrate, hashrate, best ?? new BestShare(8.1e9, "bc1qalice.rig1", Now), Now.AddSeconds(-30));
 
     protected static PoolSnapshot PoolSnapshot(string name = "pplns", PayoutScheme scheme = PayoutScheme.Pplns, int port = 3334) =>
         new(name, scheme, port, Stats(), MinerCount: 7, WorkerCount: 9);

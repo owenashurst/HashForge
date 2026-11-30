@@ -53,7 +53,7 @@ public sealed class ApiTests : IAsyncLifetime
     }
 
     private static StatsSnapshot Stats() =>
-        new(10, 1, new Dictionary<ShareOutcome, long> { [ShareOutcome.Duplicate] = 1 }, 5, 42.5, 2.5e12, new BestShare(900, "addr.rig", Now), Now);
+        new(10, 1, new Dictionary<ShareOutcome, long> { [ShareOutcome.Duplicate] = 1 }, 5, 42.5, 2.5e12, 3e12, 2.6e12, 2.4e12, new BestShare(900, "addr.rig", Now), Now);
 
     private static PoolSnapshot Pool(string name = "solo") => new(name, PayoutScheme.Solo, 3333, Stats(), 2, 3);
 
@@ -120,6 +120,23 @@ public sealed class ApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("rig1", body.GetProperty("data").GetProperty("workers")[0].GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData("/api/pools/solo")]
+    [InlineData("/api/pools/solo/miners/bc1qalicealicealice")]
+    public async Task GIVEN_Statistics_WHEN_Returned_THEN_HashrateIsGivenOverOneFiveAndTenMinutesBesideTheHeadline(string path)
+    {
+        _overview.FindPool("solo").Returns(Pool());
+        _statistics.GetMiner("solo", "bc1qalicealicealice").Returns(new MinerSnapshot("bc1qalicealicealice", Stats(), []));
+
+        var (_, body) = await GetAsync(path);
+
+        var stats = body.GetProperty("data").GetProperty("stats");
+        Assert.Equal(2.5e12, stats.GetProperty("hashrate").GetDouble());
+        Assert.Equal(3e12, stats.GetProperty("hashrate1m").GetDouble());
+        Assert.Equal(2.6e12, stats.GetProperty("hashrate5m").GetDouble());
+        Assert.Equal(2.4e12, stats.GetProperty("hashrate10m").GetDouble());
     }
 
     [Fact]

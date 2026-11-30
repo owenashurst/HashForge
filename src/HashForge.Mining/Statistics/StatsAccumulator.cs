@@ -8,8 +8,15 @@ namespace HashForge.Mining.Statistics;
 /// </summary>
 public sealed class StatsAccumulator(TimeSpan hashrateWindow)
 {
+    private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan FiveMinutes = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan TenMinutes = TimeSpan.FromMinutes(10);
+
     private readonly Lock _gate = new();
     private readonly SlidingWindowSum _recentDifficulty = new(hashrateWindow);
+    private readonly SlidingWindowSum _lastMinute = new(OneMinute);
+    private readonly SlidingWindowSum _lastFiveMinutes = new(FiveMinutes);
+    private readonly SlidingWindowSum _lastTenMinutes = new(TenMinutes);
     private Dictionary<ShareOutcome, long> _rejected = [];
     private long _accepted;
     private double _roundDifficulty;
@@ -33,6 +40,9 @@ public sealed class StatsAccumulator(TimeSpan hashrateWindow)
             _accepted++;
             _roundDifficulty += share.CreditedDifficulty;
             _recentDifficulty.Add(share.CreditedDifficulty, share.Timestamp);
+            _lastMinute.Add(share.CreditedDifficulty, share.Timestamp);
+            _lastFiveMinutes.Add(share.CreditedDifficulty, share.Timestamp);
+            _lastTenMinutes.Add(share.CreditedDifficulty, share.Timestamp);
             if (_bestShare is not null && share.ActualDifficulty <= _bestShare.Difficulty)
             {
                 return false;
@@ -72,6 +82,9 @@ public sealed class StatsAccumulator(TimeSpan hashrateWindow)
                 _roundDifficulty,
                 WorkMath.EffortPercent(_roundDifficulty, networkDifficulty),
                 WorkMath.Hashrate(_recentDifficulty.Sum(now), hashrateWindow),
+                WorkMath.Hashrate(_lastMinute.Sum(now), OneMinute),
+                WorkMath.Hashrate(_lastFiveMinutes.Sum(now), FiveMinutes),
+                WorkMath.Hashrate(_lastTenMinutes.Sum(now), TenMinutes),
                 _bestShare,
                 _lastShareAt);
         }

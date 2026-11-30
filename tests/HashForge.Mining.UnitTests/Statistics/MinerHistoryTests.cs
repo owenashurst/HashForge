@@ -22,7 +22,7 @@ public sealed class MinerHistoryTests
         new(_registry, _statistics, _store, _time, TestData.Options(o => o.HistorySampleMinutes = 7));
 
     private static StatsSnapshot Stats(double hashrate) =>
-        new(1, 0, new Dictionary<ShareOutcome, long>(), 0, 0, hashrate, null, null);
+        new(1, 0, new Dictionary<ShareOutcome, long>(), 0, 0, hashrate, hashrate, hashrate, hashrate, null, null);
 
     private static MinerSnapshot Miner(string address, double hashrate, params double[] workerHashrates) =>
         new(address, Stats(hashrate), [.. workerHashrates.Select((h, i) => new WorkerSnapshot($"w{i}", Stats(h)))]);

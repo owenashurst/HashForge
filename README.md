@@ -331,6 +331,10 @@ The full address is only ever shown to someone who typed it in.
 | `GET /api/network` | Bitcoin network statistics and node sync state |
 | `GET /healthz` | Liveness check |
 
+Every `stats` object gives the hashrate four times. `hashrate` is the headline figure the pages show, averaged
+over `Mining:HashrateWindowMinutes` (10 by default); `hashrate1m`, `hashrate5m` and `hashrate10m` are always over
+the last one, five and ten minutes. The shorter the period, the closer to now and the more it swings.
+
 Error codes: `not_found`, `invalid_request`, `node_unavailable`, `internal_error`.
 
 **Calling the API from your own website.** A browser will not let a page on one site read answers from
