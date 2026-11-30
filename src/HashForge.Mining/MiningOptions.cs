@@ -31,7 +31,11 @@ public sealed class MiningOptions
 
     public double NetworkStatsRefreshSeconds { get; set; } = 30;
 
-    public double HashrateWindowMinutes { get; set; } = 10;
+    /// <summary>
+    /// The period the headline hashrate is averaged over. Shorter is closer to now and swings more: at the
+    /// default share rate, five minutes is steady to about a tenth either way.
+    /// </summary>
+    public double HashrateWindowMinutes { get; set; } = 5;
 
     public double StateSnapshotSeconds { get; set; } = 10;
 

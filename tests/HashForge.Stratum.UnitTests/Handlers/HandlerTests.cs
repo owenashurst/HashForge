@@ -396,8 +396,10 @@ public sealed class HandlerTests
         var handler = Submit();
         _time.Advance(TimeSpan.FromSeconds(1));
 
+        // Twice what a whole minute should bring, all within a second: a flood whatever the usual rate is set to.
+        var flood = (int)(new StratumOptions().TargetSharesPerMinute * 2);
         StratumReply reply = StratumReply.Ok();
-        for (var i = 0; i < 24; i++)
+        for (var i = 0; i < flood; i++)
         {
             reply = await handler.HandleAsync(session, SubmitRequest(), CancellationToken.None);
         }

@@ -17,9 +17,12 @@ public sealed class StratumOptions : IValidatableObject
     [Range(double.Epsilon, double.MaxValue)]
     public double MaxDifficulty { get; set; } = 1_000_000_000_000;
 
-    /// <summary>How many shares per minute vardiff steers each connection towards.</summary>
+    /// <summary>
+    /// How many shares per minute vardiff steers each connection towards. Hashrate is measured from shares,
+    /// so more of them make a steadier figure over a short period; twenty keeps a five-minute average steady.
+    /// </summary>
     [Range(0.1, 600)]
-    public double TargetSharesPerMinute { get; set; } = 12;
+    public double TargetSharesPerMinute { get; set; } = 20;
 
     [Range(5, 3600)]
     public double RetargetSeconds { get; set; } = 60;

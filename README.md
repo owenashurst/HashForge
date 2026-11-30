@@ -54,7 +54,7 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
 **Statistics**
 
 - **Live figures for every pool, miner and worker:** hashrate, accepted shares, reject rate, last share.
-  Miner and worker counts are those seen within the hashrate window (10 minutes by default).
+  Miner and worker counts are those seen within the hashrate window (5 minutes by default).
 - **Effort:** work submitted so far as a percentage of the work a block needs on average, measured against the
   difficulty of the block actually being mined.
 - **Best share** per worker, per miner, per pool and overall, always with the worker that found it.
@@ -333,7 +333,7 @@ The full address is only ever shown to someone who typed it in.
 | `GET /healthz` | Liveness check |
 
 Every `stats` object gives the hashrate four times. `hashrate` is the headline figure the pages show, averaged
-over `Mining:HashrateWindowMinutes` (10 by default); `hashrate1m`, `hashrate5m` and `hashrate10m` are always over
+over `Mining:HashrateWindowMinutes` (5 by default); `hashrate1m`, `hashrate5m` and `hashrate10m` are always over
 the last one, five and ten minutes. The shorter the period, the closer to now and the more it swings. A worker's
 `difficulty` and `connectedAt` are `null` while it is not connected.
 
