@@ -151,7 +151,7 @@ public sealed class OverviewTests
 
         Assert.IsType<PoolOverview>(provider.GetRequiredService<IPoolOverview>());
         Assert.IsType<ConnectedMiners>(provider.GetRequiredService<IConnectedMiners>());
-        Assert.Equal(5, provider.GetServices<HashForge.Web.Api.IApiEndpoint>().Count());
+        Assert.Equal(6, provider.GetServices<HashForge.Web.Api.IApiEndpoint>().Count());
         Assert.Equal("pool.example", provider.GetRequiredService<IOptions<WebOptions>>().Value.StratumHost);
         Assert.Equal("HashForge", provider.GetRequiredService<IOptions<HashForge.Web.Branding.BrandingOptions>>().Value.Name);
         Assert.True(provider.GetRequiredService<IAdminAccessPolicy>().IsAllowed(IPAddress.Parse("10.1.2.3")));

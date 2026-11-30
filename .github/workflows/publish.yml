@@ -48,6 +48,16 @@ jobs:
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
+      - name: Check the source says the same version
+        # The pool reports the version written in Directory.Build.props, so an image published as one
+        # version while saying another would tell every app reading the API the wrong thing.
+        run: |
+          stamped="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          if [[ "$stamped" != "${{ steps.version.outputs.version }}" ]]; then
+            echo "::error::Directory.Build.props says '$stamped' but this release is '${{ steps.version.outputs.version }}'"
+            exit 1
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

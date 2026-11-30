@@ -49,6 +49,8 @@ public abstract class WebTestContext : BunitContext
         Services.AddSingleton(Templates);
         Services.AddSingleton(MinerHistory);
         Services.AddSingleton<ICircuitConnection>(Connection);
+        Version.Current.Returns("9.8.7");
+        Services.AddSingleton(Version);
         Services.AddSingleton(Options.Create(new HashForge.Mining.MiningOptions()));
         Services.AddSingleton<INetworkDifficulty>(new NetworkDifficulty(Templates, NetworkStats));
     }
@@ -81,6 +83,8 @@ public abstract class WebTestContext : BunitContext
 
     /// <summary>The real one: a test plays the browser leaving and returning by calling it as the framework would.</summary>
     protected CircuitConnection Connection { get; } = new();
+
+    protected IAppVersion Version { get; } = Substitute.For<IAppVersion>();
 
     protected IAdminAccessPolicy AdminAccess { get; } = Substitute.For<IAdminAccessPolicy>();
 

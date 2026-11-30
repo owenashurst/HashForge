@@ -16,6 +16,7 @@ public static class ApiEndpoints
         services.AddSingleton<IApiEndpoint, GetMinerEndpoint>();
         services.AddSingleton<IApiEndpoint, GetBlocksEndpoint>();
         services.AddSingleton<IApiEndpoint, GetNetworkEndpoint>();
+        services.AddSingleton<IApiEndpoint, GetVersionEndpoint>();
         services.AddExceptionHandler<ApiExceptionHandler>();
         services.AddCors();
         services.AddSingleton<IConfigureOptions<CorsOptions>, ApiCorsSetup>();

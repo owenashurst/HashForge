@@ -125,6 +125,12 @@ public sealed class BrandingTests : WebTestContext
     }
 
     [Fact]
+    public void GIVEN_SiteFooter_WHEN_Rendered_THEN_ShowsTheRunningVersion()
+    {
+        Assert.Contains("v9.8.7", Render<SiteFooter>().Markup);
+    }
+
+    [Fact]
     public void GIVEN_SiteFooter_WHEN_CustomBrand_THEN_ShowsBrandAndPoweredByHashForgeLink()
     {
         Branding.Name = "Cornish Miners";

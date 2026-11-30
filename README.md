@@ -329,6 +329,7 @@ Lists never give a miner's address in full: the pool and block endpoints shorten
 (`bc1qexampl…abc123`), as do the web pages, so neither can be used to collect the addresses of a pool's miners.
 The full address is only ever shown to someone who typed it in.
 | `GET /api/network` | Bitcoin network statistics and node sync state |
+| `GET /api/version` | The HashForge version that is running, such as `0.1.12` |
 | `GET /healthz` | Liveness check |
 
 Every `stats` object gives the hashrate four times. `hashrate` is the headline figure the pages show, averaged

@@ -31,6 +31,7 @@ public sealed class ApiCorsTests
             .AddSingleton(Substitute.For<IBlockRepository>())
             .AddSingleton(Substitute.For<INetworkStatsStore>())
             .AddSingleton(Substitute.For<IMinerDetailsReader>())
+            .AddSingleton(Substitute.For<IAppVersion>())
             .AddSingleton(Options.Create(new WebOptions { ApiAllowedOrigins = allowedOrigins }))
             .AddHashForgeApi();
         var app = builder.Build();

@@ -26,6 +26,7 @@ public sealed class ApiTests : IAsyncLifetime
     private readonly IBlockRepository _blocks = Substitute.For<IBlockRepository>();
     private readonly INetworkStatsStore _networkStats = Substitute.For<INetworkStatsStore>();
     private readonly IConnectedMiners _connected = Substitute.For<IConnectedMiners>();
+    private readonly IAppVersion _version = Substitute.For<IAppVersion>();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
@@ -40,6 +41,7 @@ public sealed class ApiTests : IAsyncLifetime
             .AddSingleton(_blocks)
             .AddSingleton(_networkStats)
             .AddSingleton(_connected)
+            .AddSingleton(_version)
             .AddSingleton<IMinerDetailsReader, MinerDetailsReader>()
             .AddSingleton(Options.Create(new WebOptions { RecentBlockCount = 25 }))
             .AddHashForgeApi();
@@ -170,6 +172,18 @@ public sealed class ApiTests : IAsyncLifetime
         Assert.Equal(3e12, stats.GetProperty("hashrate1m").GetDouble());
         Assert.Equal(2.6e12, stats.GetProperty("hashrate5m").GetDouble());
         Assert.Equal(2.4e12, stats.GetProperty("hashrate10m").GetDouble());
+    }
+
+    [Fact]
+    public async Task GIVEN_GetVersion_WHEN_Called_THEN_ReturnsTheRunningVersion()
+    {
+        _version.Current.Returns("0.1.13");
+
+        var (status, body) = await GetAsync("/api/version");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("0.1.13", body.GetProperty("data").GetProperty("version").GetString());
+        Assert.Empty(body.GetProperty("errors").EnumerateArray());
     }
 
     [Fact]
