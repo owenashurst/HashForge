@@ -63,8 +63,53 @@ public sealed class VarDiffControllerTests
         // 23 shares stays under the flood threshold of 24, so this is a normal end-of-window retarget.
         var retargeted = controller.TryRetarget(Start.AddSeconds(60));
 
-        Assert.Equal(1000 * 23 / 12d, retargeted!.Value, precision: 6);
+        // 1000 x 23/12 is 1916.67, and only whole numbers are sent.
+        Assert.Equal(1917, retargeted);
         Assert.Equal(retargeted, controller.Difficulty);
+    }
+
+    [Fact]
+    public void GIVEN_TryRetarget_WHEN_DifficultyIsBelowOne_THEN_TheFractionIsKept()
+    {
+        var controller = Controller(o =>
+        {
+            o.InitialDifficulty = 0.3;
+            o.MinDifficulty = 0.001;
+        });
+        Record(controller, 23);
+
+        Assert.Equal(0.3 * 23 / 12d, controller.TryRetarget(Start.AddSeconds(60))!.Value, precision: 9);
+    }
+
+    [Fact]
+    public void GIVEN_TryRetarget_WHEN_RoundingLeavesTheDifficultyWhereItWas_THEN_ReturnsNull()
+    {
+        // 140 shares where 100 were expected is more than luck explains, but 1.4 is still nearest to 1.
+        var controller = Controller(o =>
+        {
+            o.InitialDifficulty = 1;
+            o.MinDifficulty = 0.001;
+            o.TargetSharesPerMinute = 100;
+        });
+        Record(controller, 140);
+
+        Assert.Null(controller.TryRetarget(Start.AddSeconds(60)));
+        Assert.Equal(1, controller.Difficulty);
+    }
+
+    [Theory]
+    [InlineData(1024.4, 1024)]
+    [InlineData(1024.5, 1025)]
+    [InlineData(0.25, 0.25)]
+    public void GIVEN_Difficulty_WHEN_InitialDifficultyHasAFraction_THEN_ItIsWholeFromOneUpwards(double initial, double expected)
+    {
+        var controller = Controller(o =>
+        {
+            o.InitialDifficulty = initial;
+            o.MinDifficulty = 0.001;
+        });
+
+        Assert.Equal(expected, controller.Difficulty);
     }
 
     [Fact]
@@ -156,6 +201,8 @@ public sealed class VarDiffControllerTests
 
     [Theory]
     [InlineData(2000, 2000)]
+    [InlineData(3775.885, 3776)]
+    [InlineData(3435.4, 3435)]
     [InlineData(1, 100)]
     [InlineData(1e9, 10_000)]
     public void GIVEN_SetDifficulty_WHEN_MinerSuggestsValue_THEN_ItIsAppliedWithinLimits(double requested, double expected)
@@ -177,4 +224,24 @@ public sealed class VarDiffControllerTests
         Assert.Equal(1000, controller.Difficulty);
     }
 
+    [Theory]
+    [InlineData(0.5, 0.5)]
+    [InlineData(0.999, 0.999)]
+    [InlineData(1.4, 1)]
+    [InlineData(1.5, 2)]
+    public void GIVEN_SetDifficulty_WHEN_ValueIsNearOne_THEN_OnlyValuesFromOneUpwardsAreMadeWhole(double requested, double expected)
+    {
+        var controller = Controller(o => o.MinDifficulty = 0.001);
+
+        Assert.Equal(expected, controller.SetDifficulty(requested, Start));
+    }
+
+    [Fact]
+    public void GIVEN_SetDifficulty_WHEN_RoundingWouldPassALimit_THEN_TheLimitWins()
+    {
+        var controller = Controller(o => o.MaxDifficulty = 5000.4);
+
+        Assert.Equal(5000.4, controller.SetDifficulty(5000.6, Start));
+        Assert.Equal(5000.4, controller.SetDifficulty(9000, Start));
+    }
 }

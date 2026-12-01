@@ -23,7 +23,7 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
     private readonly Lock _gate = new();
     private DateTimeOffset _windowStart = startedAt;
     private int _sharesInWindow;
-    private double _difficulty = options.InitialDifficulty;
+    private double _difficulty = Sendable(options.InitialDifficulty, options);
 
     public double Difficulty
     {
@@ -49,7 +49,7 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
     {
         lock (_gate)
         {
-            Apply(Math.Clamp(requested, options.MinDifficulty, options.MaxDifficulty), now);
+            Apply(Sendable(requested, options), now);
             return _difficulty;
         }
     }
@@ -71,7 +71,7 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
             var ratio = _sharesInWindow / expectedSoFar;
             var tolerance = options.VariancePercent / PercentScale;
             var step = Math.Clamp(ratio, 1 / MaxStepFactor, MaxStepFactor);
-            var target = Math.Clamp(_difficulty * step, options.MinDifficulty, options.MaxDifficulty);
+            var target = Sendable(_difficulty * step, options);
             if (Math.Abs(ratio - 1) <= tolerance || target == _difficulty)
             {
                 StartWindow(now);
@@ -88,6 +88,18 @@ public sealed class VarDiffController(StratumOptions options, DateTimeOffset sta
             Apply(target, now);
             return target;
         }
+    }
+
+    /// <summary>
+    /// The nearest difficulty that may be sent to a miner. Some miners drop the fraction from the
+    /// difficulty they are given and mine to the whole number below it, so a few of their shares fall
+    /// just short and are rejected. From 1 upwards only whole numbers are sent, as ckpool does. Below 1
+    /// the fraction is all there is, and the small miners down there expect it.
+    /// </summary>
+    private static double Sendable(double difficulty, StratumOptions options)
+    {
+        var whole = difficulty >= 1 ? Math.Round(difficulty, MidpointRounding.AwayFromZero) : difficulty;
+        return Math.Clamp(whole, options.MinDifficulty, options.MaxDifficulty);
     }
 
     private void Apply(double difficulty, DateTimeOffset now)

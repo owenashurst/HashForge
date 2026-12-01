@@ -32,6 +32,7 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
 
 - **Variable difficulty (vardiff)** per connection: each miner is steered to a target share rate
   (20 per minute by default), from the smallest hobby miner to a full rack, and re-targets quickly when flooded.
+  From 1 upwards the difficulty is always a whole number, because some miners drop the fraction.
 - **Version rolling** (BIP 320 / "ASICBoost") negotiated through `mining.configure`.
 - **`mining.suggest_difficulty`** so a miner can ask for its starting difficulty.
 - **Address verification by your own node.** The username must be a Bitcoin address; the node checks it when
