@@ -33,6 +33,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CircuitConnection>();
         services.AddScoped<ICircuitConnection>(provider => provider.GetRequiredService<CircuitConnection>());
         services.AddScoped<CircuitHandler>(provider => provider.GetRequiredService<CircuitConnection>());
+        services.AddScoped<ISavedAddresses, SavedAddresses>();
         services.AddOptions<CircuitOptions>().Configure<IOptions<WebOptions>>((circuits, web) =>
             circuits.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(web.Value.DisconnectedSessionMinutes));
 

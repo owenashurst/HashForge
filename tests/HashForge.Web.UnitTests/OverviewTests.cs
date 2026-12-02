@@ -145,12 +145,16 @@ public sealed class OverviewTests
             .AddSingleton(_sessions)
             .AddSingleton(Substitute.For<HashForge.Mining.History.IBlockRepository>())
             .AddSingleton(Substitute.For<HashForge.Mining.Network.INetworkStatsStore>())
+            // The way to the visitor's browser, which Blazor supplies in the running app.
+            .AddSingleton(Substitute.For<Microsoft.JSInterop.IJSRuntime>())
             .AddLogging()
             .AddHashForgeWeb()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
 
         Assert.IsType<PoolOverview>(provider.GetRequiredService<IPoolOverview>());
         Assert.IsType<ConnectedMiners>(provider.GetRequiredService<IConnectedMiners>());
+        using var scope = provider.CreateScope();
+        Assert.IsType<SavedAddresses>(scope.ServiceProvider.GetRequiredService<ISavedAddresses>());
         Assert.Equal(6, provider.GetServices<HashForge.Web.Api.IApiEndpoint>().Count());
         Assert.Equal("pool.example", provider.GetRequiredService<IOptions<WebOptions>>().Value.StratumHost);
         Assert.Equal("HashForge", provider.GetRequiredService<IOptions<HashForge.Web.Branding.BrandingOptions>>().Value.Name);

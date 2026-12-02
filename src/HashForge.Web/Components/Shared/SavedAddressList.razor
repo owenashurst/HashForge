@@ -1,0 +1,46 @@
+@* The addresses this browser has looked up on a pool: each opens its miner page and can be removed. *@
+@inject ISavedAddresses Saved
+
+@if (_addresses.Count > 0)
+{
+    <div class="saved">
+        <h3 class="saved-title">Saved in this browser</h3>
+        <ul class="saved-list">
+            @foreach (var address in _addresses)
+            {
+                <li @key="address">
+                    @* In two parts so that a narrow screen shortens the middle and both ends stay readable. *@
+                    <a class="mono" href="pool/@Uri.EscapeDataString(Pool)/miner/@Uri.EscapeDataString(address)" title="@address">
+                        <span class="saved-start">@address[..^EndLength]</span><span class="saved-end">@address[^EndLength..]</span>
+                    </a>
+                    <button type="button" class="quiet" aria-label="Remove @address" @onclick="() => RemoveAsync(address)">Remove</button>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    private const int EndLength = 6;
+
+    private IReadOnlyList<string> _addresses = [];
+    private string? _loadedFor;
+
+    [Parameter, EditorRequired]
+    public string Pool { get; set; } = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The browser can only be asked once the page is live in it, which is after a render, not before.
+        if (_loadedFor == Pool)
+        {
+            return;
+        }
+
+        _loadedFor = Pool;
+        _addresses = await Saved.GetAsync(Pool);
+        StateHasChanged();
+    }
+
+    private async Task RemoveAsync(string address) => _addresses = await Saved.RemoveAsync(Pool, address);
+}

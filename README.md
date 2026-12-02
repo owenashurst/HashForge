@@ -75,6 +75,8 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
 **Web UI and API**
 
 - **Blazor web UI** that updates itself over a WebSocket, with light and dark themes and a consistent icon set.
+- **Your addresses remembered.** An address you look up is saved in your own browser and listed on the
+  pool's page for next time, with a button to remove it. The pool stores none of this.
 - **Admin page** restricted to IP ranges you choose: node sync status, connected miners and their IPs,
   share totals, pool management.
 - **Custom branding:** your own name, tagline, accent colour and logo.

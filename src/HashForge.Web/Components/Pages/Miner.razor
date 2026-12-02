@@ -7,6 +7,7 @@
 @inject IBlockRepository BlockRepository
 @inject IOptions<WebOptions> Options
 @inject INetworkDifficulty Difficulty
+@inject ISavedAddresses Saved
 
 <BrandTitle Page="Miner" />
 
@@ -75,6 +76,7 @@ else
     private IReadOnlyList<PoolHistorySample> _history = [];
     private IReadOnlyList<FoundBlock> _blocks = [];
     private bool _isValidAddress;
+    private string? _savedAs;
 
     [Parameter]
     public string PoolName { get; set; } = string.Empty;
@@ -95,5 +97,20 @@ else
         _blocks = _miner is null
             ? []
             : [.. (await BlockRepository.GetRecentForPoolAsync(PoolName, Options.Value.RecentBlockCount, Cancellation)).Where(b => b.Worker.Address == Address)];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Remembered in the visitor's browser for the pool page to offer next time, and only once the
+        // address is known to mine here, so a mistyped one is never kept. The browser cannot be reached
+        // before the page has rendered in it, which is why this is not done while loading.
+        var showing = $"{PoolName}/{Address}";
+        if (_miner is null || _savedAs == showing)
+        {
+            return;
+        }
+
+        _savedAs = showing;
+        await Saved.SaveAsync(PoolName, Address);
     }
 }

@@ -35,7 +35,8 @@ else
 
     <BlockChance Hashrate="_pool.Stats.Hashrate" NetworkDifficulty="Difficulty.Current" />
 
-    <SectionCard Icon="IconKind.Miners" Title="Find a miner">
+    <SectionCard Icon="IconKind.Miners" Title="Find a miner"
+                 Footnote="Addresses you look up are saved in this browser, so you do not have to enter them again. The pool does not store them, and you can remove them at any time.">
         <form class="inline-form" @onsubmit="OpenMiner">
             <label for="miner-address">Bitcoin address</label>
             <input id="miner-address" @bind="_address" placeholder="bc1q…" maxlength="@AddressFormat.MaxLength" autocomplete="off" spellcheck="false" />
@@ -45,6 +46,7 @@ else
         {
             <p class="notice error form-status" role="alert">@_searchError</p>
         }
+        <SavedAddressList Pool="@_pool.Name" />
     </SectionCard>
 
     <SectionCard Icon="IconKind.Miners" Title="Miners" Aside="@($"{_miners.Count} with shares")" Flush="true"

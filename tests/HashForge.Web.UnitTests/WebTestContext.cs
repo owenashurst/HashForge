@@ -51,6 +51,8 @@ public abstract class WebTestContext : BunitContext
         Services.AddSingleton<ICircuitConnection>(Connection);
         Version.Current.Returns("9.8.7");
         Services.AddSingleton(Version);
+        Saved.GetAsync(Arg.Any<string>()).Returns([]);
+        Services.AddSingleton(Saved);
         Services.AddSingleton(Options.Create(new HashForge.Mining.MiningOptions()));
         Services.AddSingleton<INetworkDifficulty>(new NetworkDifficulty(Templates, NetworkStats));
     }
@@ -85,6 +87,9 @@ public abstract class WebTestContext : BunitContext
     protected CircuitConnection Connection { get; } = new();
 
     protected IAppVersion Version { get; } = Substitute.For<IAppVersion>();
+
+    /// <summary>Stands in for the visitor's browser storage, which a test has no browser to provide.</summary>
+    protected ISavedAddresses Saved { get; } = Substitute.For<ISavedAddresses>();
 
     protected IAdminAccessPolicy AdminAccess { get; } = Substitute.For<IAdminAccessPolicy>();
 

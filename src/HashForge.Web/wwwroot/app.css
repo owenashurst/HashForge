@@ -199,6 +199,16 @@ tr.stopped td { color: var(--text-secondary); }
 .inline-form label { font-size: 0.85rem; color: var(--text-secondary); }
 .inline-form input { flex: 1 1 18rem; width: auto; }
 .inline-form select { flex: 0 0 auto; width: auto; }
+/* Addresses the browser has saved, listed under the form that looks one up. */
+.saved { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.saved-title { margin: 0 0 0.5rem; font-size: 0.78rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-muted); }
+.saved-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+.saved-list li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.5rem 0.45rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-raised); }
+.saved-list a { display: flex; flex: 1 1 auto; min-width: 0; color: var(--text); text-decoration: none; }
+.saved-list a:hover { color: var(--link); }
+/* The start gives way and is cut with an ellipsis; the end is always shown in full. */
+.saved-start { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-end { flex: none; white-space: nowrap; }
 /* A number and its unit stay side by side at any width; only the label may move to the line above. */
 .input-with-unit { flex: 1 1 14rem; display: flex; gap: 0.5rem; min-width: 0; max-width: 28rem; }
 .input-with-unit input { flex: 1 1 auto; }
