@@ -81,6 +81,8 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
   share totals, pool management.
 - **Custom branding:** your own name, tagline, accent colour and logo.
 - **JSON API** with one consistent response shape.
+- **Umbrel home screen widgets:** the pool's figures, the fastest workers with their best shares, and the
+  chance of a block.
 - **Discord notifications** (optional) for blocks found and new best shares.
 
 **Operations**
@@ -367,6 +369,7 @@ Environment variables use `__` between levels, for example `Stratum__InitialDiff
 | `Stratum` | `InitialDifficulty`, `MinDifficulty`, `MaxDifficulty`, `TargetSharesPerMinute`, `RetargetSeconds`, `IdleTimeoutSeconds`, `SendTimeoutSeconds`, `MaxConnections`, `MaxConnectionsPerAddress`, `VersionRollingMask` |
 | `Notifications` | `DiscordWebhookUrl`, `NotifyBlockFound`, `NotifyBestShare`, `BestShareCooldownSeconds` |
 | `Web` | `RefreshSeconds`, `DisconnectedSessionMinutes`, `StratumHost`, `RecentBlockCount`, `ChartHours`, `TrustedProxies`, `PathBaseHeader`, `ApiAllowedOrigins` |
+| `UmbrelWidgets` | `Enabled`: serves the figures for the umbrelOS home screen widgets (the Umbrel package switches it on) |
 | `Branding` | `Name`, `Tagline`, `AccentColor`, `LogoUrl` |
 | `Admin` | `AllowedNetworks` (CIDR ranges), `Password` |
 

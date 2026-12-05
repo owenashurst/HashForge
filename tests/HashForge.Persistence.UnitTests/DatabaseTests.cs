@@ -262,6 +262,26 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task GIVEN_CountFoundAsync_WHEN_NoBlockHasBeenFound_THEN_ReturnsZero()
+    {
+        Assert.Equal(0, await new EfBlockRepository(_factory).CountFoundAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GIVEN_CountFoundAsync_WHEN_SomeBlocksWereRejectedOrOrphaned_THEN_OnlyThoseOnTheChainAreCounted()
+    {
+        var repository = new EfBlockRepository(_factory);
+        await repository.AddAsync(Block(100, Now), CancellationToken.None);
+        await repository.AddAsync(Block(101, Now, accepted: false), CancellationToken.None);
+        await repository.AddAsync(Block(102, Now), CancellationToken.None);
+        await repository.AddAsync(Block(103, Now), CancellationToken.None);
+        await repository.UpdateChainStateAsync("hash-102", FoundBlock.MaturityConfirmations, false, CancellationToken.None);
+        await repository.UpdateChainStateAsync("hash-103", 0, true, CancellationToken.None);
+
+        Assert.Equal(2, await repository.CountFoundAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task GIVEN_GetUnsettledAsync_WHEN_BlocksAreRejectedMatureOrTooOld_THEN_TheyAreLeftOut()
     {
         var repository = new EfBlockRepository(_factory);

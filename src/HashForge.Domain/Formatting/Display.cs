@@ -31,16 +31,24 @@ public static class Display
     private const double Million = 1e6;
     private const double Billion = 1e9;
     private const double Trillion = 1e12;
+    private const double FourFigures = 10_000;
 
     private static readonly string[] HashrateUnits = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s", "ZH/s"];
     private static readonly string[] DifficultyUnits = ["", "K", "M", "G", "T", "P", "E", "Z"];
     private static readonly string[] ByteUnits = ["B", "kB", "MB", "GB", "TB"];
+    private static readonly string[] CountUnits = ["", "K", "M", "B", "T"];
 
     public static string Hashrate(double hashesPerSecond) => Scale(hashesPerSecond, HashrateUnits);
 
     public static string Difficulty(double difficulty) => Scale(difficulty, DifficultyUnits);
 
     public static string Bytes(long bytes) => Scale(bytes, ByteUnits);
+
+    /// <summary><see cref="Hashrate"/> to three figures, for a space only a few characters wide: "105 TH/s".</summary>
+    public static string ShortHashrate(double hashesPerSecond) => Hashrate(ToThreeFigures(hashesPerSecond));
+
+    /// <summary><see cref="Difficulty"/> to three figures, for a space only a few characters wide: "396 M".</summary>
+    public static string ShortDifficulty(double difficulty) => Difficulty(ToThreeFigures(difficulty));
 
     public static string Percent(double percent) => percent.ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
@@ -70,6 +78,31 @@ public static class Display
         >= SmallestPercentChance => Percent(probability.Value * 100),
         _ => $"1 in {Rounded(1 / probability.Value)}",
     };
+
+    /// <summary>
+    /// <see cref="Chance"/> for a space only a few characters wide: "12.5%", "1 in 2,320", "1 in 69.6K",
+    /// "1 in 15.1M".
+    /// </summary>
+    public static string ShortChance(double? probability)
+    {
+        if (probability is not (> 0 and < SmallestPercentChance))
+        {
+            return Chance(probability);
+        }
+
+        var odds = 1 / probability.Value;
+        if (odds < FourFigures || !double.IsFinite(odds))
+        {
+            return Chance(probability);
+        }
+
+        // Rounded before the unit is chosen, so that 999,999 reads "1M" and not "1,000K".
+        var rounded = ToThreeFigures(odds);
+        var unit = (int)Math.Floor(Math.Log10(rounded) + 1e-9) / 3;
+        return unit < CountUnits.Length
+            ? $"1 in {ThreeFigures(rounded / Math.Pow(UnitStep, unit))}{CountUnits[unit]}"
+            : $"1 in >999{CountUnits[^1]}";
+    }
 
     /// <summary>A length of time in the largest unit that suits it, e.g. "3.5 days" or "165 years"; a dash when unknown.</summary>
     public static string Duration(double? seconds) => seconds switch
@@ -143,10 +176,20 @@ public static class Display
             return "0";
         }
 
+        var rounded = ToThreeFigures(value);
+        return rounded.ToString(rounded < 100 ? "0.##" : "N0", CultureInfo.InvariantCulture);
+    }
+
+    private static double ToThreeFigures(double value)
+    {
+        if (!double.IsFinite(value) || value <= 0)
+        {
+            return value;
+        }
+
         const int Figures = 3;
         var magnitude = Math.Pow(10, Math.Floor(Math.Log10(value)) - (Figures - 1));
-        var rounded = Math.Round(value / magnitude) * magnitude;
-        return rounded.ToString(rounded < 100 ? "0.##" : "N0", CultureInfo.InvariantCulture);
+        return Math.Round(value / magnitude) * magnitude;
     }
 
     private static string Scale(double value, string[] units)

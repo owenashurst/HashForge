@@ -78,6 +78,15 @@ public sealed class EfBlockRepository(IDbContextFactory<HashForgeDbContext> cont
         }
     }
 
+    public async Task<int> CountFoundAsync(CancellationToken cancellationToken)
+    {
+        var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (context.ConfigureAwait(false))
+        {
+            return await context.Blocks.CountAsync(b => b.Accepted && !b.Orphaned, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public async Task<FoundBlock?> FindAsync(string hash, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(hash);

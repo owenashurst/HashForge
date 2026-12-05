@@ -3,6 +3,7 @@ using HashForge.Web.Admin;
 using HashForge.Web.Api;
 using HashForge.Web.Branding;
 using HashForge.Web.Services;
+using HashForge.Web.Widgets;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -28,6 +29,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMinerDetailsReader, MinerDetailsReader>();
         services.AddSingleton<IAppVersion, AppVersion>();
         services.AddHashForgeApi();
+        services.AddUmbrelWidgets();
 
         // One per visitor's page. Registered as the handler too, so the framework tells it when the browser comes and goes.
         services.AddScoped<CircuitConnection>();

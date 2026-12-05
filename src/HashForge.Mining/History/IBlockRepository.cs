@@ -21,6 +21,9 @@ public interface IBlockRepository
     /// <summary>Records where the node now places a block relative to its best chain.</summary>
     Task UpdateChainStateAsync(string hash, int confirmations, bool orphaned, CancellationToken cancellationToken);
 
+    /// <summary>How many blocks have been found that are on the chain: accepted by the node and not since orphaned.</summary>
+    Task<int> CountFoundAsync(CancellationToken cancellationToken);
+
     /// <summary>The block with this hash, or null when no pool here found it.</summary>
     Task<FoundBlock?> FindAsync(string hash, CancellationToken cancellationToken);
 }

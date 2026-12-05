@@ -110,6 +110,51 @@ public sealed class DisplayTests
 
     [Theory]
     [InlineData(null, "–")]
+    [InlineData(double.NaN, "–")]
+    [InlineData(0d, "0%")]
+    [InlineData(0.125, "12.5%")]
+    [InlineData(1.0, ">99.9%")]
+    [InlineData(1.0 / 191, "1 in 191")]
+    [InlineData(1.0 / 2_320, "1 in 2,320")]
+    [InlineData(1.0 / 69_618, "1 in 69.6K")]
+    [InlineData(1.0 / 696_000, "1 in 696K")]
+    [InlineData(1.0 / 999_999, "1 in 1M")]
+    [InlineData(1.0 / 1_000_000, "1 in 1M")]
+    [InlineData(1.0 / 15_100_000, "1 in 15.1M")]
+    [InlineData(1.0 / 2.5e9, "1 in 2.5B")]
+    [InlineData(1.0 / 4e12, "1 in 4T")]
+    [InlineData(1e-16, "1 in >999T")]
+    public void GIVEN_ShortChance_WHEN_ProbabilityGiven_THEN_LongOddsAreAbbreviated(double? probability, string expected)
+    {
+        Assert.Equal(expected, Display.ShortChance(probability));
+    }
+
+    [Theory]
+    [InlineData(0d, "0 H/s")]
+    [InlineData(229_060d, "229 kH/s")]
+    [InlineData(104.57e12, "105 TH/s")]
+    [InlineData(3.1e12, "3.1 TH/s")]
+    [InlineData(14.32e3, "14.3 kH/s")]
+    [InlineData(999.7e12, "1 PH/s")]
+    [InlineData(double.NaN, "0 H/s")]
+    public void GIVEN_ShortHashrate_WHEN_ValueGiven_THEN_ShowsThreeFigures(double hashrate, string expected)
+    {
+        Assert.Equal(expected, Display.ShortHashrate(hashrate));
+    }
+
+    [Theory]
+    [InlineData(0d, "0")]
+    [InlineData(0.0134, "0.01")]
+    [InlineData(396.12e6, "396 M")]
+    [InlineData(1.2345e9, "1.23 G")]
+    [InlineData(999_999d, "1 M")]
+    public void GIVEN_ShortDifficulty_WHEN_ValueGiven_THEN_ShowsThreeFigures(double difficulty, string expected)
+    {
+        Assert.Equal(expected, Display.ShortDifficulty(difficulty));
+    }
+
+    [Theory]
+    [InlineData(null, "–")]
     [InlineData(-1d, "–")]
     [InlineData(double.NaN, "–")]
     [InlineData(0.002, "under a second")]

@@ -6,6 +6,7 @@ using HashForge.Web;
 using HashForge.Web.Admin;
 using HashForge.Web.Api;
 using HashForge.Web.Components;
+using HashForge.Web.Widgets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,6 +35,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapGet("/healthz", () => Results.Ok("healthy"));
 app.MapHashForgeApi();
+app.MapUmbrelWidgets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await app.RunAsync();
