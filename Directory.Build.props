@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The HashForge release this source is. Bumped in the commit that is tagged, so every build knows
          its own version however it was made: the image, the Home Assistant app, or from source. -->
-    <Version>0.1.17</Version>
+    <Version>0.1.18</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
