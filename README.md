@@ -356,6 +356,14 @@ These apply to Discord and the webhook alike:
 - `NOTIFY_WORKER_BEST_SHARE_MIN_DIFFICULTY`: ignore worker records below this difficulty, so a machine that
   has just connected stays quiet. `DISCORD_BEST_SHARE_COOLDOWN_SECONDS` spaces out the messages per worker too.
 
+### On umbrelOS and Home Assistant
+
+The Umbrel app lists these settings itself: right-click the app, choose **Settings**, then **Advanced** and
+**Environment variables**, and look under **Suggested by this app**. They carry the configuration names
+(`Notifications__WebhookUrl`, `Notifications__NotifyAddresses` and so on) rather than the `.env` names above.
+Saving restarts the app. A value the pool cannot read, such as a mistyped address, stops it from starting,
+with the reason in its log. The Home Assistant app has the same choices among its options.
+
 ## JSON API
 
 Every response has the same shape. On success `data` is filled in and `errors` is empty; on failure `data` is
