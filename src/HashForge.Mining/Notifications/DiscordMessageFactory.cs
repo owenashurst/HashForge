@@ -1,5 +1,6 @@
 using HashForge.Domain;
 using HashForge.Domain.Formatting;
+using HashForge.Mining.Statistics;
 
 namespace HashForge.Mining.Notifications;
 
@@ -15,6 +16,7 @@ public static class DiscordMessageFactory
         {
             BlockFoundNotification found => BlockFound(found, senderName),
             BestShareNotification best => BestShare(best, senderName),
+            WorkerBestShareNotification workerBest => WorkerBestShare(workerBest, senderName),
             _ => throw new ArgumentOutOfRangeException(nameof(notification), notification, "Unknown notification type."),
         };
         return new DiscordMessage(senderName, [embed]);
@@ -40,18 +42,32 @@ public static class DiscordMessageFactory
             block.FoundAt);
     }
 
-    private static DiscordEmbed BestShare(BestShareNotification notification, string senderName) => new(
+    private static DiscordEmbed BestShare(BestShareNotification notification, string senderName) => BestShareCard(
         "💎 New best share",
         $"A new record for the **{notification.PoolName}** pool.",
+        notification.Share,
+        notification.NetworkDifficulty,
+        senderName);
+
+    private static DiscordEmbed WorkerBestShare(WorkerBestShareNotification notification, string senderName) => BestShareCard(
+        "💎 New worker best",
+        $"A worker on the **{notification.PoolName}** pool beat its own best share.",
+        notification.Share,
+        notification.NetworkDifficulty,
+        senderName);
+
+    private static DiscordEmbed BestShareCard(string title, string description, BestShare share, double networkDifficulty, string senderName) => new(
+        title,
+        description,
         BestShareColor,
         [
-            new DiscordField("Difficulty", Display.Difficulty(notification.Share.Difficulty)),
-            new DiscordField("Of a block", Display.Percent(WorkMath.EffortPercent(notification.Share.Difficulty, notification.NetworkDifficulty))),
-            new DiscordField("Network difficulty", Display.Difficulty(notification.NetworkDifficulty)),
-            new DiscordField("Worker", Code(notification.Share.Worker), Inline: false),
+            new DiscordField("Difficulty", Display.Difficulty(share.Difficulty)),
+            new DiscordField("Of a block", Display.Percent(WorkMath.EffortPercent(share.Difficulty, networkDifficulty))),
+            new DiscordField("Network difficulty", Display.Difficulty(networkDifficulty)),
+            new DiscordField("Worker", Code(share.Worker), Inline: false),
         ],
         Footer(senderName),
-        notification.Share.Timestamp);
+        share.Timestamp);
 
     /// <summary>Formats miner-supplied text as inline code so it cannot inject Discord markup or mentions.</summary>
     private static string Code(string value) => $"`{value.Replace('`', '\'')}`";

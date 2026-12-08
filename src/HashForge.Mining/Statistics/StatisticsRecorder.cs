@@ -15,12 +15,12 @@ public sealed class StatisticsRecorder(IStatisticsStore store, IEnumerable<IBest
         var miner = pool.MinerFor(share.Worker.Address);
         var isPoolBest = pool.Stats.Record(share);
         miner.Stats.Record(share);
-        miner.WorkerFor(share.Worker.WorkerName).Record(share);
-        if (isPoolBest)
+        var isWorkerBest = miner.WorkerFor(share.Worker.WorkerName).Record(share);
+        if (isPoolBest || isWorkerBest)
         {
             foreach (var listener in bestShareListeners)
             {
-                listener.OnPoolBestShare(share);
+                listener.OnBestShare(share, isPoolBest, isWorkerBest);
             }
         }
     }

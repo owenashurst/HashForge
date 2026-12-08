@@ -13,22 +13,30 @@ public sealed class PoolEventNotifier(
     INetworkDifficulty networkDifficulty,
     IOptions<NotificationOptions> options) : IBestShareListener, IBlockObserver
 {
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastBestShareSent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly AddressFilter _addresses = AddressFilter.Parse(options.Value.NotifyAddresses);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastPoolBestSent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastWorkerBestSent = new(StringComparer.OrdinalIgnoreCase);
 
-    public void OnPoolBestShare(ShareResult share)
+    public void OnBestShare(ShareResult share, bool isPoolBest, bool isWorkerBest)
     {
         ArgumentNullException.ThrowIfNull(share);
 
-        if (!options.Value.NotifyBestShare || IsCoolingDown(share.PoolName, share.Timestamp))
+        if (!_addresses.Includes(share.Worker.Address))
         {
             return;
         }
 
-        _lastBestShareSent[share.PoolName] = share.Timestamp;
-        outbox.Enqueue(new BestShareNotification(
-            share.PoolName,
-            new BestShare(share.ActualDifficulty, share.Worker.FullName, share.Timestamp),
-            networkDifficulty.Current));
+        // A share that is both records is announced once, as the pool's, because that says more.
+        // When the pool's announcement is held back, the worker's is still given a chance.
+        if (isPoolBest && TryNotifyPoolBest(share))
+        {
+            return;
+        }
+
+        if (isWorkerBest)
+        {
+            TryNotifyWorkerBest(share);
+        }
     }
 
     public Task OnBlockFoundAsync(FoundBlock block, CancellationToken cancellationToken)
@@ -41,7 +49,36 @@ public sealed class PoolEventNotifier(
         return Task.CompletedTask;
     }
 
-    private bool IsCoolingDown(string poolName, DateTimeOffset now) =>
-        _lastBestShareSent.TryGetValue(poolName, out var lastSent)
-        && now - lastSent < TimeSpan.FromSeconds(options.Value.BestShareCooldownSeconds);
+    private bool TryNotifyPoolBest(ShareResult share)
+    {
+        if (!options.Value.NotifyBestShare || IsCoolingDown(_lastPoolBestSent, share.PoolName, share.Timestamp))
+        {
+            return false;
+        }
+
+        _lastPoolBestSent[share.PoolName] = share.Timestamp;
+        outbox.Enqueue(new BestShareNotification(share.PoolName, BestShareOf(share), networkDifficulty.Current));
+        return true;
+    }
+
+    private void TryNotifyWorkerBest(ShareResult share)
+    {
+        var settings = options.Value;
+        var key = $"{share.PoolName}/{share.Worker.FullName}";
+        if (!settings.NotifyWorkerBestShare
+            || share.ActualDifficulty < settings.WorkerBestShareMinDifficulty
+            || IsCoolingDown(_lastWorkerBestSent, key, share.Timestamp))
+        {
+            return;
+        }
+
+        _lastWorkerBestSent[key] = share.Timestamp;
+        outbox.Enqueue(new WorkerBestShareNotification(share.PoolName, BestShareOf(share), networkDifficulty.Current));
+    }
+
+    private static BestShare BestShareOf(ShareResult share) => new(share.ActualDifficulty, share.Worker.FullName, share.Timestamp);
+
+    private bool IsCoolingDown(ConcurrentDictionary<string, DateTimeOffset> lastSent, string key, DateTimeOffset now) =>
+        lastSent.TryGetValue(key, out var lastSentAt)
+        && now - lastSentAt < TimeSpan.FromSeconds(options.Value.BestShareCooldownSeconds);
 }

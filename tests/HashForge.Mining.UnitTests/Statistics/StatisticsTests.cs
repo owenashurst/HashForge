@@ -79,9 +79,28 @@ public sealed class StatisticsTests
             _service.OnShare(share);
         }
 
-        _bestShareListener.Received(1).OnPoolBestShare(first);
-        _bestShareListener.Received(1).OnPoolBestShare(higher);
-        _bestShareListener.ReceivedWithAnyArgs(2).OnPoolBestShare(default!);
+        _bestShareListener.Received(1).OnBestShare(first, true, true);
+        _bestShareListener.Received(1).OnBestShare(higher, true, true);
+        _bestShareListener.ReceivedWithAnyArgs(2).OnBestShare(default!, default, default);
+    }
+
+    [Fact]
+    public void GIVEN_OnShare_WHEN_ShareBeatsOnlyItsOwnWorkersBest_THEN_ListenersAreToldItIsNotThePoolsBest()
+    {
+        var aliceRecord = TestData.Share("pplns", AliceRig1, actual: 900);
+        var bobFirst = TestData.Share("pplns", BobRig1, actual: 100);
+        var bobSecond = TestData.Share("pplns", BobRig1, actual: 200);
+        var bobLower = TestData.Share("pplns", BobRig1, actual: 150);
+
+        foreach (var share in new[] { aliceRecord, bobFirst, bobSecond, bobLower })
+        {
+            _service.OnShare(share);
+        }
+
+        _bestShareListener.Received(1).OnBestShare(aliceRecord, true, true);
+        _bestShareListener.Received(1).OnBestShare(bobFirst, false, true);
+        _bestShareListener.Received(1).OnBestShare(bobSecond, false, true);
+        _bestShareListener.ReceivedWithAnyArgs(3).OnBestShare(default!, default, default);
     }
 
     [Fact]

@@ -129,6 +129,13 @@ services:
       Notifications__NotifyBlockFound: ${DISCORD_NOTIFY_BLOCK_FOUND:-true}
       Notifications__NotifyBestShare: ${DISCORD_NOTIFY_BEST_SHARE:-true}
       Notifications__BestShareCooldownSeconds: ${DISCORD_BEST_SHARE_COOLDOWN_SECONDS:-60}
+      # Optional JSON webhook, for an automation such as Home Assistant. Leave WEBHOOK_URL empty to turn it off.
+      Notifications__WebhookUrl: ${WEBHOOK_URL:-}
+      Notifications__WebhookSecret: ${WEBHOOK_SECRET:-}
+      # Which miners' best shares are announced (every channel). Empty means all of them.
+      Notifications__NotifyAddresses: ${NOTIFY_ADDRESSES:-}
+      Notifications__NotifyWorkerBestShare: ${NOTIFY_WORKER_BEST_SHARE:-false}
+      Notifications__WorkerBestShareMinDifficulty: ${NOTIFY_WORKER_BEST_SHARE_MIN_DIFFICULTY:-0}
       Notifications__SenderName: ${BRAND_NAME:-HashForge}
       # Present the pool under your own name, colour and logo.
       Branding__Name: ${BRAND_NAME:-HashForge}

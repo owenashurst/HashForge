@@ -90,7 +90,19 @@ public sealed class ServiceCollectionExtensionsTests
         Assert.Same(provider.GetRequiredService<IStatisticsStore>(), provider.GetRequiredService<IStatisticsStore>());
         Assert.Same(provider.GetRequiredService<IPayoutSchemeRegistry>(), provider.GetRequiredService<IPayoutSchemeRegistry>());
         Assert.Same(provider.GetRequiredService<IJobSource>(), provider.GetRequiredService<ITemplateSink>());
-        Assert.IsType<DiscordWebhookChannel>(Assert.Single(provider.GetServices<INotificationChannel>()));
+        Assert.Equal(
+            [typeof(DiscordWebhookChannel), typeof(WebhookChannel)],
+            provider.GetServices<INotificationChannel>().Select(c => c.GetType()));
+    }
+
+    [Fact]
+    public void GIVEN_AddHashForgeMining_WHEN_WebhookClientCreated_THEN_ItGivesUpOnASilentReceiverAfterTenSeconds()
+    {
+        using var provider = BuildProvider();
+
+        using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(WebhookChannel.HttpClientName);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), client.Timeout);
     }
 
     [Fact]

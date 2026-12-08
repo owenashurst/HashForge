@@ -127,6 +127,20 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public void GIVEN_CreateMessage_WHEN_WorkerBestShare_THEN_EmbedSaysItIsTheWorkersOwnRecord()
+    {
+        var notification = new WorkerBestShareNotification("solo", new BestShare(2.5e9, "bc1q.rig", TestData.Now), 1e10);
+
+        var embed = Assert.Single(DiscordMessageFactory.Create(notification, "HashForge").Embeds);
+
+        Assert.Equal("💎 New worker best", embed.Title);
+        Assert.Contains("**solo**", embed.Description);
+        Assert.Equal(
+            [("Difficulty", "2.5 G"), ("Of a block", "25%"), ("Network difficulty", "10 G"), ("Worker", "`bc1q.rig`")],
+            embed.Fields.Select(f => (f.Name, f.Value)));
+    }
+
+    [Fact]
     public void GIVEN_CreateMessage_WHEN_NotificationTypeIsUnknown_THEN_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DiscordMessageFactory.Create(new UnknownNotification(), "x"));
@@ -213,6 +227,49 @@ public sealed class NotificationTests
         var result = new NotificationOptionsValidator().Validate(null, new NotificationOptions { DiscordWebhookUrl = url });
 
         Assert.Equal(expectedValid, result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("https://hooks.example/api/webhook/id", true)]
+    [InlineData("http://homeassistant.local:8123/api/webhook/id", true)]
+    [InlineData("ftp://hooks.example/id", false)]
+    [InlineData("not a url", false)]
+    public void GIVEN_OptionsValidate_WHEN_GenericWebhookUrlGiven_THEN_OnlyEmptyHttpOrHttpsIsAccepted(string? url, bool expectedValid)
+    {
+        var result = new NotificationOptionsValidator().Validate(null, new NotificationOptions { WebhookUrl = url });
+
+        Assert.Equal(expectedValid, result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", true)]
+    [InlineData("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh, 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", true)]
+    [InlineData("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh;1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", true)]
+    [InlineData("bc1q-not-an-address", false)]
+    [InlineData("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh bc1qshort", false)]
+    public void GIVEN_OptionsValidate_WHEN_NotifyAddressesGiven_THEN_EveryEntryMustLookLikeAnAddress(string? addresses, bool expectedValid)
+    {
+        var result = new NotificationOptionsValidator().Validate(null, new NotificationOptions { NotifyAddresses = addresses });
+
+        Assert.Equal(expectedValid, result.Succeeded);
+        if (!expectedValid)
+        {
+            Assert.Contains("NotifyAddresses", result.FailureMessage);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    public void GIVEN_OptionsValidate_WHEN_WorkerMinimumIsInvalid_THEN_Fails(double minimum)
+    {
+        var result = new NotificationOptionsValidator().Validate(null, new NotificationOptions { WorkerBestShareMinDifficulty = minimum });
+
+        Assert.Contains("WorkerBestShareMinDifficulty", result.FailureMessage);
     }
 
     [Fact]

@@ -46,8 +46,12 @@ public static class ServiceCollectionExtensions
         services.AddOptions<NotificationOptions>().BindConfiguration(NotificationOptions.SectionName).ValidateOnStart();
         services.AddSingleton<IValidateOptions<NotificationOptions>, NotificationOptionsValidator>();
         services.AddHttpClient(DiscordWebhookChannel.HttpClientName);
+
+        // Sent one after another, so a receiver that never answers must not hold the others up for long.
+        services.AddHttpClient(WebhookChannel.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<INotificationOutbox, NotificationOutbox>();
         services.AddSingleton<INotificationChannel, DiscordWebhookChannel>();
+        services.AddSingleton<INotificationChannel, WebhookChannel>();
         services.AddSingleton<PoolEventNotifier>();
         services.AddSingleton<IBestShareListener>(sp => sp.GetRequiredService<PoolEventNotifier>());
         services.AddSingleton<IBlockObserver>(sp => sp.GetRequiredService<PoolEventNotifier>());

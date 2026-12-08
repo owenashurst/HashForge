@@ -83,7 +83,9 @@ coinbase pays the miner and the pool fee directly, exactly as the pool calculate
 - **JSON API** with one consistent response shape.
 - **Umbrel home screen widgets:** the pool's figures, the fastest workers with their best shares, and the
   chance of a block.
-- **Discord notifications** (optional) for blocks found and new best shares.
+- **Discord and webhook notifications** (optional) for blocks found and new best shares, which can be limited to
+  chosen addresses or extended to each worker's own records. The webhook posts JSON, so Home Assistant or any
+  other automation can notify you.
 
 **Operations**
 
@@ -310,6 +312,50 @@ Set `DISCORD_WEBHOOK_URL` in `.env` to a Discord webhook URL to receive a format
 
 Leave the URL empty to turn notifications off.
 
+### Webhook
+
+Set `WEBHOOK_URL` to have the pool post the same events as JSON to an address of your choosing, for an
+automation to act on. A Home Assistant webhook trigger is the typical receiver: create an automation with a
+**Webhook** trigger, copy its URL here (plain `http://` is accepted, since the receiver is often on your own
+network), and use `{{ trigger.json.message }}` as the text of a phone notification.
+
+```json
+{
+  "event": "worker_best_share",
+  "sender": "HashForge",
+  "pool": "solo",
+  "timestamp": "2026-12-08T10:15:00+00:00",
+  "message": "bc1q….bitaxe has a new best share on the solo pool: 12.4 M.",
+  "address": "bc1q…",
+  "worker": "bitaxe",
+  "share": { "difficulty": 12400000, "networkDifficulty": 110000000000000, "percentOfBlock": 0.0000113 }
+}
+```
+
+`event` is `block_found`, `best_share` (a pool's record) or `worker_best_share`. A block carries a `block`
+object (`height`, `hash`, `rewardSatoshis`, `effortPercent`, `payoutScheme`, `minersPaid`) and a best share
+carries a `share` object. If the receiver does not answer within ten seconds, or answers with an error, the
+message is dropped and a warning is logged; mining is never held up.
+
+Set `WEBHOOK_SECRET` and each post also carries an `X-HashForge-Signature` header: `sha256=` followed by the
+HMAC-SHA256 of the request body, in hex, made with that secret. A receiver that checks it knows the message
+came from your pool. Home Assistant does not check it, since the secret address of its webhook already serves
+that purpose.
+
+### Choosing whose best shares are announced
+
+These apply to Discord and the webhook alike:
+
+- `NOTIFY_ADDRESSES`: a comma-separated list of addresses. Only their best shares are announced; empty means
+  every address. A mistyped entry stops the pool at startup rather than silently matching nothing.
+  Blocks are always announced, whoever found them.
+- `NOTIFY_WORKER_BEST_SHARE=true`: also announce when any single worker beats its own best, not only when the
+  pool as a whole sets a record. It is off by default, because on a busy pool it is a lot of messages. Combine
+  it with `NOTIFY_ADDRESSES` to hear about your own machines only. A share that is both a worker's and the
+  pool's record is announced once, as the pool's.
+- `NOTIFY_WORKER_BEST_SHARE_MIN_DIFFICULTY`: ignore worker records below this difficulty, so a machine that
+  has just connected stays quiet. `DISCORD_BEST_SHARE_COOLDOWN_SECONDS` spaces out the messages per worker too.
+
 ## JSON API
 
 Every response has the same shape. On success `data` is filled in and `errors` is empty; on failure `data` is
@@ -367,7 +413,7 @@ Environment variables use `__` between levels, for example `Stratum__InitialDiff
 | `Persistence` | `RedisConnectionString`, `RedisKeyPrefix`, `PostgresConnectionString` |
 | `Mining` | `Pools` (name, scheme `Solo`/`Prop`/`Pplns`/`FinderBonus`, port, fee, fee address, finder bonus, limits), `CoinbaseTag`, `MaxCoinbaseOutputsCeiling`, `TemplateRefreshSeconds`, `NetworkStatsRefreshSeconds`, `StateSnapshotSeconds`, `HistorySampleMinutes`, `MinerHistoryHours` |
 | `Stratum` | `InitialDifficulty`, `MinDifficulty`, `MaxDifficulty`, `TargetSharesPerMinute`, `RetargetSeconds`, `IdleTimeoutSeconds`, `SendTimeoutSeconds`, `MaxConnections`, `MaxConnectionsPerAddress`, `VersionRollingMask` |
-| `Notifications` | `DiscordWebhookUrl`, `NotifyBlockFound`, `NotifyBestShare`, `BestShareCooldownSeconds` |
+| `Notifications` | `DiscordWebhookUrl`, `WebhookUrl`, `WebhookSecret`, `NotifyBlockFound`, `NotifyBestShare`, `NotifyWorkerBestShare`, `WorkerBestShareMinDifficulty`, `NotifyAddresses`, `BestShareCooldownSeconds` |
 | `Web` | `RefreshSeconds`, `DisconnectedSessionMinutes`, `StratumHost`, `RecentBlockCount`, `ChartHours`, `TrustedProxies`, `PathBaseHeader`, `ApiAllowedOrigins` |
 | `UmbrelWidgets` | `Enabled`: serves the figures for the umbrelOS home screen widgets (the Umbrel package switches it on) |
 | `Branding` | `Name`, `Tagline`, `AccentColor`, `LogoUrl` |
